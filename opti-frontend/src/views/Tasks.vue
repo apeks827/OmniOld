@@ -1,25 +1,26 @@
 <template>
-  <AppShell title="Tasks" subtitle="Manage tasks, filter the list, and keep the basic workflow tight.">
+  <AppShell title="Tasks" subtitle="A cleaner, calmer list view for managing tasks without the admin-table feel.">
     <template #actions>
       <button
         @click="openCreateModal"
-        class="inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700"
+        class="inline-flex items-center justify-center rounded-2xl bg-slate-900 px-5 py-3 text-sm font-medium text-white transition hover:bg-black dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
       >
         New Task
       </button>
     </template>
 
-    <TaskFilters />
+    <div class="space-y-5">
+      <TaskFilters />
 
-    <TaskTable
-      class="mt-6"
-      :tasks="taskStore.visibleTasks"
-      :loading="taskStore.loading"
-      :error="taskStore.error"
-      @complete="handleCompleteTask"
-      @edit="handleEditTask"
-      @delete="handleDeleteTask"
-    />
+      <TaskTable
+        :tasks="taskStore.visibleTasks"
+        :loading="taskStore.loading"
+        :error="taskStore.error"
+        @complete="handleCompleteTask"
+        @edit="handleEditTask"
+        @delete="handleDeleteTask"
+      />
+    </div>
 
     <TaskFormModal
       v-model:show="showCreateModal"

@@ -1,11 +1,11 @@
 <template>
-  <div class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
-    <div class="flex items-center gap-2">
-      <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Status:</label>
+  <div class="flex flex-col gap-4 rounded-[28px] bg-white/72 p-5 shadow-[0_20px_60px_rgba(15,23,42,0.08)] ring-1 ring-black/5 backdrop-blur-xl dark:bg-slate-900/80 dark:ring-white/10 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="text-sm font-medium text-slate-500 dark:text-slate-400">Status</label>
       <select
         v-model="localStatus"
         @change="onFiltersChange"
-        class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        class="rounded-2xl border border-white/70 bg-white/80 px-4 py-2.5 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950/80 dark:text-slate-200"
       >
         <option value="all">All</option>
         <option value="active">Active</option>
@@ -13,12 +13,12 @@
       </select>
     </div>
 
-    <div class="flex items-center gap-2">
-      <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Sort by:</label>
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="text-sm font-medium text-slate-500 dark:text-slate-400">Sort</label>
       <select
         v-model="localField"
         @change="onSortChange"
-        class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        class="rounded-2xl border border-white/70 bg-white/80 px-4 py-2.5 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950/80 dark:text-slate-200"
       >
         <option value="created_at">Created</option>
         <option value="title">Title</option>
@@ -28,7 +28,7 @@
       <select
         v-model="localOrder"
         @change="onSortChange"
-        class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        class="rounded-2xl border border-white/70 bg-white/80 px-4 py-2.5 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950/80 dark:text-slate-200"
       >
         <option value="asc">Ascending</option>
         <option value="desc">Descending</option>
@@ -49,22 +49,14 @@ const localStatus = ref(filters.value.status)
 const localField = ref(sort.value.field)
 const localOrder = ref(sort.value.order)
 
-watch(
-  filters,
-  (v) => {
-    localStatus.value = v.status
-  },
-  { deep: true },
-)
+watch(filters, (v) => {
+  localStatus.value = v.status
+}, { deep: true })
 
-watch(
-  sort,
-  (v) => {
-    localField.value = v.field
-    localOrder.value = v.order
-  },
-  { deep: true },
-)
+watch(sort, (v) => {
+  localField.value = v.field
+  localOrder.value = v.order
+}, { deep: true })
 
 function onFiltersChange() {
   taskStore.setFilters({ status: localStatus.value })

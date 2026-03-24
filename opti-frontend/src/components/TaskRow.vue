@@ -1,50 +1,55 @@
 <template>
-  <tr class="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60">
-    <td class="px-6 py-4 align-top">
-      <div class="flex items-start gap-3">
+  <div class="rounded-[28px] bg-white/72 p-5 shadow-[0_18px_50px_rgba(15,23,42,0.07)] ring-1 ring-black/5 backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_24px_70px_rgba(15,23,42,0.10)] dark:bg-slate-900/80 dark:ring-white/10">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <div class="flex min-w-0 flex-1 items-start gap-4">
         <input
           type="checkbox"
           :checked="task.status === 'completed'"
           @change="toggleComplete"
-          class="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+          class="mt-1 h-5 w-5 rounded-full border-slate-300 text-blue-600 focus:ring-blue-500"
         />
-        <div>
-          <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ task.title }}</p>
-          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Created {{ formatDate(task.created_at) }}</p>
+
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex rounded-full px-3 py-1 text-xs font-medium" :class="statusClass">
+              {{ prettyStatus }}
+            </span>
+            <span class="inline-flex rounded-full bg-slate-900 px-3 py-1 text-xs font-medium text-white dark:bg-white dark:text-slate-900">
+              {{ priorityLabel }}
+            </span>
+          </div>
+
+          <h3 class="mt-3 text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
+            {{ task.title }}
+          </h3>
+
+          <p v-if="task.description" class="mt-2 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-400">
+            {{ task.description }}
+          </p>
+
+          <div class="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+            <span>Created {{ formatDate(task.created_at) }}</span>
+            <span v-if="task.due_date">Due {{ new Date(task.due_date).toLocaleDateString() }}</span>
+          </div>
         </div>
       </div>
-    </td>
-    <td class="px-6 py-4 align-top text-sm text-slate-600 dark:text-slate-400">
-      <div class="max-w-md whitespace-normal break-words">{{ task.description || '—' }}</div>
-    </td>
-    <td class="px-6 py-4 align-top">
-      <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium"
-        :class="statusClass"
-      >
-        {{ task.status }}
-      </span>
-    </td>
-    <td class="px-6 py-4 align-top">
-      <div class="flex items-center gap-1.5">
-        <template v-for="priority in [1, 2, 3, 4, 5]" :key="priority">
-          <div class="h-2.5 w-2.5 rounded-full" :class="task.priority >= priority ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'"></div>
-        </template>
-      </div>
-    </td>
-    <td class="px-6 py-4 align-top text-sm text-slate-600 dark:text-slate-400">
-      {{ task.due_date ? new Date(task.due_date).toLocaleDateString() : '—' }}
-    </td>
-    <td class="px-6 py-4 align-top">
-      <div class="flex items-center gap-2">
-        <button @click="editTask" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+
+      <div class="flex shrink-0 items-center gap-2 lg:ml-6">
+        <button
+          @click="editTask"
+          class="rounded-2xl border border-white/70 bg-white/80 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-200 dark:hover:bg-slate-950"
+        >
           Edit
         </button>
-        <button @click="deleteTask" class="rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700">
+        <button
+          @click="deleteTask"
+          class="rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700"
+        >
           Delete
         </button>
       </div>
-    </td>
-  </tr>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -59,10 +64,23 @@ const emit = defineEmits<{
   (e: 'delete', id: string): void
 }>()
 
+const prettyStatus = computed(() => props.task.status.replace('_', ' '))
+
 const statusClass = computed(() => {
   if (props.task.status === 'completed') return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
   if (props.task.status === 'in_progress') return 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-  return 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+  return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+})
+
+const priorityLabel = computed(() => {
+  const labels: Record<number, string> = {
+    1: 'Priority 1',
+    2: 'Priority 2',
+    3: 'Priority 3',
+    4: 'Priority 4',
+    5: 'Priority 5',
+  }
+  return labels[props.task.priority] || 'Priority 3'
 })
 
 function formatDate(dateString: string) {
