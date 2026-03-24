@@ -34,10 +34,11 @@ class DatabaseConfig(BaseSettings):
 class LLMConfig(BaseSettings):
     """LLM provider configuration."""
     
-    provider: str = "openrouter"
-    api_key: str = Field(default="", validation_alias="OPENROUTER_API_KEY")
-    default_model: str = "anthropic/claude-3.5-sonnet"
-    timeout_seconds: int = 10
+    provider: str = "omnirouter"
+    api_key: Optional[str] = None
+    base_url: str = "http://127.0.0.1:20128/v1"
+    default_model: str = "simple-tasks"
+    timeout_seconds: int = 30
     max_retries: int = 3
     
     model_config = SettingsConfigDict(

@@ -24,7 +24,7 @@ class LLMResponse(BaseModel):
     
     content: str
     model: str
-    usage: Dict[str, int] = Field(default_factory=dict)
+    usage: Dict[str, Any] = Field(default_factory=dict)
     finish_reason: Optional[str] = None
 
 
@@ -42,6 +42,7 @@ class LLMClient:
         model: Optional[str] = None,
         timeout: Optional[int] = None,
         max_retries: Optional[int] = None,
+        base_url: Optional[str] = None,
     ):
         config = get_config().llm
         
@@ -49,18 +50,16 @@ class LLMClient:
         self.model = model or config.default_model
         self.timeout = timeout or config.timeout_seconds
         self.max_retries = max_retries or config.max_retries
-        self.base_url = "https://openrouter.ai/api/v1"
+        self.base_url = base_url or config.base_url
         
-        if not self.api_key:
-            raise LLMClientError("OpenRouter API key is required")
+        # Build headers - only add Authorization if api_key is provided
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
         
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(self.timeout),
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "HTTP-Referer": "https://github.com/opti-app",
-                "X-Title": "Opti Personal OS",
-            }
+            headers=headers
         )
     
     async def close(self) -> None:
