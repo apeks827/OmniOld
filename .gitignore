@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment & config
+.env
+.env.*
+config.toml
+
+# IDE / editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Runtime
+.runtime/
+logs/
+*.log
+backups/
+opti.db
+
+# Mypy / Ruff
+.mypy_cache/
+.ruff_cache/
+
+# Local data
+.data/
+.local/
+.tmp/
+
+# Node
+node_modules/

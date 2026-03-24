@@ -1,0 +1,104 @@
+-- Users table (multi-user foundation)
+CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    display_name TEXT NOT NULL,
+    timezone TEXT NOT NULL DEFAULT 'Europe/Moscow',
+    language_preference TEXT NOT NULL DEFAULT 'ru',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1
+);
+
+-- Tasks table
+CREATE TABLE tasks (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+    status TEXT NOT NULL DEFAULT 'captured',
+    priority INTEGER NOT NULL DEFAULT 3,
+    estimated_duration INTEGER,
+    actual_duration INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    completed_at TEXT,
+    due_date TEXT,
+    source TEXT NOT NULL,
+    source_ref TEXT,
+    ownership_class TEXT NOT NULL DEFAULT 'user_direct',
+    parent_task_id TEXT,
+    project_id TEXT,
+    tags TEXT,  -- JSON array
+    metadata TEXT,  -- JSON object
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (parent_task_id) REFERENCES tasks(id),
+    CHECK (status IN ('captured', 'planned', 'in_progress', 'completed', 'cancelled', 'delegated')),
+    CHECK (priority BETWEEN 1 AND 5),
+    CHECK (ownership_class IN ('system_owned', 'user_direct'))
+);
+
+-- Calendar slots table
+CREATE TABLE calendar_slots (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    task_id TEXT,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+    is_recurring_instance INTEGER NOT NULL DEFAULT 0,
+    recurrence_rule_id TEXT,
+    source TEXT NOT NULL,
+    confidence REAL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (task_id) REFERENCES tasks(id),
+    CHECK (start_time < end_time),
+    CHECK (confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0))
+);
+
+-- Suggestions table
+CREATE TABLE suggestions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    trigger_context TEXT NOT NULL,  -- JSON
+    suggested_task TEXT,  -- JSON
+    suggested_slot TEXT,  -- JSON
+    reasoning TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    responded_at TEXT,
+    response_action TEXT,
+    metadata TEXT,  -- JSON
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    CHECK (status IN ('pending', 'accepted', 'rejected', 'expired')),
+    CHECK (confidence >= 0.0 AND confidence <= 1.0)
+);
+
+-- Action decisions (audit trail)
+CREATE TABLE action_decisions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    action_kind TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    input_context TEXT,  -- JSON
+    output_result TEXT,  -- JSON
+    agent_version TEXT,
+    execution_time_ms INTEGER,
+    success INTEGER NOT NULL,
+    error_message TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+-- Indexes for common queries
+CREATE INDEX idx_tasks_user_status ON tasks(user_id, status);
+CREATE INDEX idx_tasks_due_date ON tasks(due_date) WHERE due_date IS NOT NULL;
+CREATE INDEX idx_calendar_slots_user_time ON calendar_slots(user_id, start_time, end_time);
+CREATE INDEX idx_suggestions_user_status ON suggestions(user_id, status);
+CREATE INDEX idx_action_decisions_user_created ON action_decisions(user_id, created_at);

@@ -1,0 +1,20 @@
+[server]
+host = "127.0.0.1"
+port = 8000
+workers = 1
+
+[database]
+path = "~/.opti/opti.db"
+backup_enabled = true
+backup_interval_hours = 24
+
+[llm]
+provider = "openrouter"
+api_key_env = "OPENROUTER_API_KEY"
+default_model = "anthropic/claude-3.5-sonnet"
+timeout_seconds = 10
+max_retries = 3
+
+[localization]
+default_language = "ru"
+fallback_language = "en"
