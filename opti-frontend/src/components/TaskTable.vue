@@ -1,51 +1,44 @@
 <template>
-  <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
-    <div v-if="loading" class="p-6 text-center text-gray-500 dark:text-gray-400">
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div v-if="loading" class="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
       Loading tasks...
     </div>
-    
-    <div v-else-if="error" class="p-6 bg-red-50 dark:bg-red-900/20 border-l-4 border-red-500 dark:border-red-400 text-red-700 dark:text-red-300">
+
+    <div
+      v-else-if="error"
+      class="m-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+    >
       {{ error }}
     </div>
-    
-    <div v-else-if="tasks.length === 0" class="p-6 text-center text-gray-500 dark:text-gray-400">
+
+    <div v-else-if="tasks.length === 0" class="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
       No tasks match the current filters.
     </div>
-    
-    <table v-else class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-      <thead class="bg-gray-50 dark:bg-gray-700">
-        <tr>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Title
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Description
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Status
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Priority
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Due Date
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Actions
-          </th>
-        </tr>
-      </thead>
-      <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-        <TaskRow
-          v-for="task in tasks"
-          :key="task.id"
-          :task="task"
-          @complete="handleComplete"
-          @edit="handleEdit"
-          @delete="handleDelete"
-        />
-      </tbody>
-    </table>
+
+    <div v-else class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
+        <thead class="bg-slate-50 dark:bg-slate-950/60">
+          <tr>
+            <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Title</th>
+            <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Description</th>
+            <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Status</th>
+            <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Priority</th>
+            <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Due Date</th>
+            <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-900">
+          <TaskRow
+            v-for="task in tasks"
+            :key="task.id"
+            :task="task"
+            @complete="handleComplete"
+            @edit="handleEdit"
+            @delete="handleDelete"
+          />
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
@@ -53,7 +46,7 @@
 import TaskRow from './TaskRow.vue'
 import type { Task } from '../types'
 
-const props = defineProps<{
+defineProps<{
   tasks: Task[]
   loading: boolean
   error: string | null

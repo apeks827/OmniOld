@@ -1,18 +1,18 @@
 <template>
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
-      <h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Total Tasks</h3>
-      <p class="mt-2 text-3xl font-bold text-gray-900 dark:text-white">{{ stats.total }}</p>
+  <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div class="text-sm font-medium text-slate-500 dark:text-slate-400">Total Tasks</div>
+      <div class="mt-3 text-3xl font-bold tracking-tight">{{ stats.total }}</div>
     </div>
-    
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
-      <h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Completed</h3>
-      <p class="mt-2 text-3xl font-bold text-green-600 dark:text-green-400">{{ stats.completed }}</p>
+
+    <div class="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm dark:border-emerald-900/60 dark:bg-slate-900">
+      <div class="text-sm font-medium text-slate-500 dark:text-slate-400">Completed</div>
+      <div class="mt-3 text-3xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">{{ stats.completed }}</div>
     </div>
-    
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
-      <h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">Pending</h3>
-      <p class="mt-2 text-3xl font-bold text-yellow-600 dark:text-yellow-400">{{ stats.pending }}</p>
+
+    <div class="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm dark:border-amber-900/60 dark:bg-slate-900">
+      <div class="text-sm font-medium text-slate-500 dark:text-slate-400">Pending</div>
+      <div class="mt-3 text-3xl font-bold tracking-tight text-amber-600 dark:text-amber-400">{{ stats.pending }}</div>
     </div>
   </div>
 </template>
