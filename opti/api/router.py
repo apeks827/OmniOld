@@ -1,35 +1,49 @@
-"""
-API Router
+"""Main API router."""
 
-Mounts all API routes for the application.
-"""
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 
-from .health import router as health_router
-from .v1.tasks import router as tasks_router
-from .v1.calendar import router as calendar_router
-from .v1.settings import router as settings_router
+from opti.api.health import router as health_router
+from opti.core.errors import AppError, error_to_dict
+from opti.core.logging import get_logger
 
+logger = get_logger(__name__)
 
-def get_api_router() -> APIRouter:
-    """Create and configure the main API router."""
-    api_router = APIRouter(prefix="/api/v1")
-    
-    # Mount individual domain routers
-    api_router.include_router(tasks_router)
-    api_router.include_router(calendar_router)
-    api_router.include_router(settings_router)
-    
-    return api_router
+# Create main API router
+api_router = APIRouter()
+
+# Include health check router
+api_router.include_router(health_router)
 
 
-# Main API router instance
-router = get_api_router()
+# Global exception handler for AppError
+async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    """Handle application errors and convert to JSON response."""
+    logger.warning(
+        "Application error: %s - %s",
+        exc.code,
+        exc.message,
+        extra={"details": exc.details}
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error_to_dict(exc),
+    )
 
 
-# Include health router at the root level
-def get_root_router() -> APIRouter:
-    """Get the root router with health endpoints."""
-    root_router = APIRouter()
-    root_router.include_router(health_router)
-    return root_router
+# Global exception handler for unexpected errors
+async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Handle unexpected errors."""
+    logger.error(
+        "Unexpected error: %s",
+        str(exc),
+        exc_info=True
+    )
+    return JSONResponse(
+        status_code=500,
+        content={
+            "code": "internal_server_error",
+            "message": "An unexpected error occurred",
+            "details": {},
+        },
+    )
