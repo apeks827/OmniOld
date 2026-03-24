@@ -14,6 +14,14 @@ from opti.domains.settings.repository import SettingsRepository
 from opti.domains.settings.service import SettingsService
 from opti.domains.suggestions.repository import SuggestionRepository
 from opti.domains.suggestions.service import SuggestionService
+from opti.domains.inbox.repository import InboxRepository
+from opti.domains.inbox.service import InboxService
+from opti.core.llm_service import LLMService
+
+
+async def get_llm_service() -> LLMService:
+    """Get LLM service instance."""
+    return LLMService()
 
 
 async def get_task_repository(
@@ -72,3 +80,18 @@ async def get_suggestion_service(
 ) -> SuggestionService:
     """Get suggestion service instance."""
     return SuggestionService(repository, task_service, calendar_service)
+
+
+async def get_inbox_repository(
+    connection: aiosqlite.Connection = Depends(get_db_connection)
+) -> InboxRepository:
+    """Get inbox repository instance."""
+    return InboxRepository(connection)
+
+
+async def get_inbox_service(
+    repository: InboxRepository = Depends(get_inbox_repository),
+    llm_service: LLMService = Depends(get_llm_service),
+) -> InboxService:
+    """Get inbox service instance."""
+    return InboxService(repository, llm_service)

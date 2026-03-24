@@ -1,0 +1,59 @@
+"""Inbox domain models."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Optional
+from enum import Enum
+import uuid
+
+
+class InboxItemStatus(str, Enum):
+    """Status of an inbox item through its lifecycle."""
+    CAPTURED = "captured"           # Raw text captured
+    ENRICHING = "enriching"         # Currently being analyzed/enriched
+    ENRICHED = "enriched"           # Enrichment complete
+    MATERIALIZED = "materialized"   # Converted to actual domain object (task, event, etc.)
+    FAILED = "failed"               # Processing failed
+
+
+@dataclass
+class InboxItem:
+    """Inbox item domain model representing a captured task."""
+    
+    id: str
+    text: str
+    source: str
+    status: InboxItemStatus
+    task_draft_json: Optional[str] = None  # JSON string containing draft task data after enrichment
+    created_at: datetime = None
+    updated_at: datetime = None
+
+    def __post_init__(self):
+        """Set default values for datetime fields if not provided."""
+        if self.created_at is None:
+            self.created_at = datetime.now()
+        if self.updated_at is None:
+            self.updated_at = datetime.now()
+
+    def mark_enriching(self) -> None:
+        """Mark the item as currently being enriched."""
+        self.status = InboxItemStatus.ENRICHING
+        self.updated_at = datetime.now()
+
+    def mark_enriched(self, task_draft: Optional[dict] = None) -> None:
+        """Mark the item as enriched with optional task draft data."""
+        self.status = InboxItemStatus.ENRICHED
+        if task_draft is not None:
+            import json
+            self.task_draft_json = json.dumps(task_draft)
+        self.updated_at = datetime.now()
+
+    def mark_materialized(self) -> None:
+        """Mark the item as materialized (converted to actual domain object)."""
+        self.status = InboxItemStatus.MATERIALIZED
+        self.updated_at = datetime.now()
+
+    def mark_failed(self) -> None:
+        """Mark the item as failed processing."""
+        self.status = InboxItemStatus.FAILED
+        self.updated_at = datetime.now()
