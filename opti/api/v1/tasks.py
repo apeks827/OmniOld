@@ -28,12 +28,12 @@ def _to_task_response(task: Task) -> TaskResponse:
 
 @router.get("", response_model=TaskListResponse)
 async def list_tasks(
-    status_filter: Optional[TaskStatus] = None,
+    status: Optional[TaskStatus] = None,
     limit: int = 100,
     offset: int = 0,
     service: TaskService = Depends(get_task_service),
 ) -> TaskListResponse:
-    tasks, total = await service.get_tasks(status=status_filter, limit=limit, offset=offset)
+    tasks, total = await service.get_tasks(status=status, limit=limit, offset=offset)
     return TaskListResponse(
         tasks=[_to_task_response(task) for task in tasks],
         total=total,

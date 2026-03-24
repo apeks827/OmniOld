@@ -1,5 +1,6 @@
 """Task service (business rules only)."""
 
+from datetime import datetime
 from typing import Optional, List
 
 from opti.domains.tasks.models import Task, TaskStatus, TaskPriority
@@ -93,7 +94,6 @@ class TaskService:
             # Auto-set/clear completed_at based on status changes if not explicitly provided
             if completed_at is None:
                 if status == TaskStatus.COMPLETED and task.status != TaskStatus.COMPLETED:
-                    from datetime import datetime
                     updates["completed_at"] = datetime.now()
                 elif status != TaskStatus.COMPLETED and task.status == TaskStatus.COMPLETED:
                     updates["completed_at"] = None

@@ -1,8 +1,10 @@
 """Database connection management."""
 
 import aiosqlite
-from contextlib import asynccontextmanager
 from typing import AsyncIterator
+
+# Note: DO NOT use @asynccontextmanager here for FastAPI dependencies.
+# FastAPI Depends() expects a raw async generator yielding the value.
 
 from opti.core.config import settings
 
@@ -50,10 +52,13 @@ def get_db() -> Database:
     return _db
 
 
-@asynccontextmanager
 async def get_db_connection() -> AsyncIterator[aiosqlite.Connection]:
     """Get database connection for dependency injection."""
     db = get_db()
     if db._connection is None:
         await db.connect()
-    yield db.get_connection()
+    try:
+        yield db.get_connection()
+    finally:
+        # Keep shared connection open for app lifetime / test reuse.
+        pass
