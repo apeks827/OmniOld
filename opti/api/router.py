@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from opti.api.health import router as health_router
 from opti.api.v1.tasks import router as tasks_router
 from opti.api.v1.calendar import router as calendar_router
+from opti.api.v1.settings import router as settings_router
 from opti.core.errors import AppError, error_to_dict
 from opti.core.logging import get_logger
 
@@ -20,6 +21,7 @@ api_router.include_router(health_router)
 # Include v1 API routers
 api_router.include_router(tasks_router)
 api_router.include_router(calendar_router)
+api_router.include_router(settings_router)
 
 
 # Global exception handler for AppError

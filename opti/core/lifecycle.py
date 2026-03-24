@@ -32,6 +32,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from opti.db.migrate import run_migrations
         await run_migrations()
         logger.info("Database migrations completed")
+        
+        # Initialize default settings
+        from opti.domains.settings.repository import SettingsRepository
+        from opti.domains.settings.service import SettingsService
+        repo = SettingsRepository(db.get_connection())
+        service = SettingsService(repo)
+        await service.set_default_settings()
+        logger.info("Default settings initialized")
     except Exception as e:
         logger.error("Failed to run migrations: %s", e)
         raise
