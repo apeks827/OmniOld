@@ -17,9 +17,14 @@ class ServerConfig(BaseSettings):
 class DatabaseConfig(BaseSettings):
     """Database configuration."""
     
-    path: str = "~/.opti/opti.db"
+    path: str = Field(default="~/.opti/opti.db")
     backup_enabled: bool = True
     backup_interval_hours: int = 24
+    
+    model_config = SettingsConfigDict(
+        env_prefix="OPTI_DATABASE_",
+        extra="ignore"
+    )
     
     def get_path(self) -> Path:
         """Get expanded database path."""
