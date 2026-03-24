@@ -19,36 +19,36 @@ export class SuggestionsApi {
     params.append('limit', limit.toString());
     params.append('offset', offset.toString());
     
-    const response = await apiClient.get(`/suggestions?${params}`);
+    const response = await apiClient.get(`/api/v1/suggestions?${params}`);
     return response.data;
   }
 
   static async getSuggestion(id: string): Promise<Suggestion> {
-    const response = await apiClient.get(`/suggestions/${id}`);
+    const response = await apiClient.get(`/api/v1/suggestions/${id}`);
     return response.data;
   }
 
   static async createSuggestion(data: SuggestionCreate): Promise<Suggestion> {
-    const response = await apiClient.post('/suggestions', data);
+    const response = await apiClient.post('/api/v1/suggestions', data);
     return response.data;
   }
 
   static async updateSuggestion(id: string, data: SuggestionUpdate): Promise<Suggestion> {
-    const response = await apiClient.patch(`/suggestions/${id}`, data);
+    const response = await apiClient.patch(`/api/v1/suggestions/${id}`, data);
     return response.data;
   }
 
   static async acceptSuggestion(id: string): Promise<Suggestion> {
-    const response = await apiClient.post(`/suggestions/${id}/accept`);
+    const response = await apiClient.post(`/api/v1/suggestions/${id}/accept`);
     return response.data;
   }
 
   static async rejectSuggestion(id: string): Promise<Suggestion> {
-    const response = await apiClient.post(`/suggestions/${id}/reject`);
+    const response = await apiClient.post(`/api/v1/suggestions/${id}/reject`);
     return response.data;
   }
 
   static async deleteSuggestion(id: string): Promise<void> {
-    await apiClient.delete(`/suggestions/${id}`);
+    await apiClient.delete(`/api/v1/suggestions/${id}`);
   }
 }

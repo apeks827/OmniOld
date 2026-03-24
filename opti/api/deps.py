@@ -66,7 +66,9 @@ async def get_suggestion_repository(
 
 
 async def get_suggestion_service(
-    repository: SuggestionRepository = Depends(get_suggestion_repository)
+    repository: SuggestionRepository = Depends(get_suggestion_repository),
+    task_service: TaskService = Depends(get_task_service),
+    calendar_service: CalendarService = Depends(get_calendar_service),
 ) -> SuggestionService:
     """Get suggestion service instance."""
-    return SuggestionService(repository)
+    return SuggestionService(repository, task_service, calendar_service)

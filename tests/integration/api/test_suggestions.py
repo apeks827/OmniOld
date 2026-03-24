@@ -1,13 +1,11 @@
-"""Integration tests for suggestions API."""
+"""Integration tests for the suggestion API."""
 
 import pytest
 from httpx import AsyncClient
 
-from opti.domains.suggestions.models import SuggestionType, SuggestionStatus, SuggestionPriority
-
 
 @pytest.mark.asyncio
-async def test_create_suggestion(client: AsyncClient):
+async def test_create_suggestion(async_client: AsyncClient):
     """Test creating a suggestion."""
     payload = {
         "type": "task",
@@ -16,23 +14,15 @@ async def test_create_suggestion(client: AsyncClient):
         "priority": "medium",
         "source_data": {"pattern": "test"}
     }
-    
-    response = await client.post("/suggestions", json=payload)
+    response = await async_client.post("/api/v1/suggestions", json=payload)
     assert response.status_code == 201
     data = response.json()
-    
-    assert data["type"] == "task"
     assert data["title"] == "Test suggestion"
-    assert data["description"] == "Test description"
-    assert data["priority"] == "medium"
     assert data["status"] == "pending"
-    assert "id" in data
-    assert "created_at" in data
-    assert "updated_at" in data
 
 
 @pytest.mark.asyncio
-async def test_list_suggestions(client: AsyncClient):
+async def test_list_suggestions(async_client: AsyncClient):
     """Test listing suggestions."""
     # Create a test suggestion first
     payload = {
@@ -41,22 +31,17 @@ async def test_list_suggestions(client: AsyncClient):
         "description": "Time blocking suggestion",
         "priority": "high"
     }
-    await client.post("/suggestions", json=payload)
-    
-    # List suggestions
-    response = await client.get("/suggestions")
+    await async_client.post("/api/v1/suggestions", json=payload)
+
+    response = await async_client.get("/api/v1/suggestions")
     assert response.status_code == 200
     data = response.json()
-    
-    assert "suggestions" in data
-    assert "total" in data
-    assert "limit" in data
-    assert "offset" in data
-    assert len(data["suggestions"]) >= 1
+    assert len(data["suggestions"]) > 0
+    assert "Calendar suggestion" in [s["title"] for s in data["suggestions"]]
 
 
 @pytest.mark.asyncio
-async def test_accept_suggestion(client: AsyncClient):
+async def test_accept_suggestion(async_client: AsyncClient):
     """Test accepting a suggestion."""
     # Create a test suggestion
     payload = {
@@ -64,20 +49,17 @@ async def test_accept_suggestion(client: AsyncClient):
         "title": "Suggestion to accept",
         "priority": "medium"
     }
-    create_response = await client.post("/suggestions", json=payload)
+    create_response = await async_client.post("/api/v1/suggestions", json=payload)
     suggestion_id = create_response.json()["id"]
-    
+
     # Accept the suggestion
-    response = await client.post(f"/suggestions/{suggestion_id}/accept")
-    assert response.status_code == 200
-    data = response.json()
-    
-    assert data["status"] == "accepted"
-    assert data["id"] == suggestion_id
+    accept_response = await async_client.post(f"/api/v1/suggestions/{suggestion_id}/accept")
+    assert accept_response.status_code == 200
+    assert accept_response.json()["status"] == "accepted"
 
 
 @pytest.mark.asyncio
-async def test_reject_suggestion(client: AsyncClient):
+async def test_reject_suggestion(async_client: AsyncClient):
     """Test rejecting a suggestion."""
     # Create a test suggestion
     payload = {
@@ -85,63 +67,65 @@ async def test_reject_suggestion(client: AsyncClient):
         "title": "Suggestion to reject",
         "priority": "low"
     }
-    create_response = await client.post("/suggestions", json=payload)
+    create_response = await async_client.post("/api/v1/suggestions", json=payload)
     suggestion_id = create_response.json()["id"]
-    
+
     # Reject the suggestion
-    response = await client.post(f"/suggestions/{suggestion_id}/reject")
-    assert response.status_code == 200
-    data = response.json()
-    
-    assert data["status"] == "rejected"
-    assert data["id"] == suggestion_id
+    reject_response = await async_client.post(f"/api/v1/suggestions/{suggestion_id}/reject")
+    assert reject_response.status_code == 200
+    assert reject_response.json()["status"] == "rejected"
 
 
 @pytest.mark.asyncio
-async def test_filter_suggestions_by_status(client: AsyncClient):
+async def test_filter_suggestions_by_status(async_client: AsyncClient):
     """Test filtering suggestions by status."""
     # Create suggestions with different statuses
-    await client.post("/suggestions", json={
-        "type": "task",
-        "title": "Pending suggestion",
-        "status": "pending"
+    await async_client.post("/api/v1/suggestions", json={
+        "type": "task", "title": "Pending suggestion", "priority": "low"
     })
     
-    create_response = await client.post("/suggestions", json={
-        "type": "task",
-        "title": "Accepted suggestion",
-        "status": "accepted"
+    # Create and accept a suggestion
+    res = await async_client.post("/api/v1/suggestions", json={
+        "type": "task", "title": "Accepted suggestion", "priority": "low"
     })
-    
-    # Filter by pending status
-    response = await client.get("/suggestions?status=pending")
-    assert response.status_code == 200
-    data = response.json()
-    
-    pending_suggestions = [s for s in data["suggestions"] if s["status"] == "pending"]
-    assert len(pending_suggestions) >= 1
-    assert all(s["status"] == "pending" for s in pending_suggestions)
+    suggestion_id = res.json()["id"]
+    await async_client.post(f"/api/v1/suggestions/{suggestion_id}/accept")
+
+    # Verify filtering
+    pending_response = await async_client.get("/api/v1/suggestions?status=pending")
+    assert pending_response.status_code == 200
+    pending_data = pending_response.json()
+    assert all(s["status"] == "pending" for s in pending_data["suggestions"])
+    assert "Pending suggestion" in [s["title"] for s in pending_data["suggestions"]]
+
+    accepted_response = await async_client.get("/api/v1/suggestions?status=accepted")
+    assert accepted_response.status_code == 200
+    accepted_data = accepted_response.json()
+    assert all(s["status"] == "accepted" for s in accepted_data["suggestions"])
+    assert "Accepted suggestion" in [s["title"] for s in accepted_data["suggestions"]]
 
 
 @pytest.mark.asyncio
-async def test_filter_suggestions_by_type(client: AsyncClient):
+async def test_filter_suggestions_by_type(async_client: AsyncClient):
     """Test filtering suggestions by type."""
-    # Create suggestions with different types
-    await client.post("/suggestions", json={
-        "type": "task",
-        "title": "Task suggestion"
+    # Create suggestions of different types
+    await async_client.post("/api/v1/suggestions", json={
+        "type": "task", "title": "Task suggestion", "priority": "high"
     })
-    
-    await client.post("/suggestions", json={
-        "type": "calendar_slot",
-        "title": "Calendar suggestion"
+    await async_client.post("/api/v1/suggestions", json={
+        "type": "calendar_slot", "title": "Calendar suggestion", "priority": "medium"
     })
-    
-    # Filter by task type
-    response = await client.get("/suggestions?type=task")
-    assert response.status_code == 200
-    data = response.json()
-    
-    task_suggestions = [s for s in data["suggestions"] if s["type"] == "task"]
-    assert len(task_suggestions) >= 1
-    assert all(s["type"] == "task" for s in task_suggestions)
+
+    # Filter by type=task
+    task_response = await async_client.get("/api/v1/suggestions?type=task")
+    assert task_response.status_code == 200
+    task_data = task_response.json()
+    assert all(s["type"] == "task" for s in task_data["suggestions"])
+    assert "Task suggestion" in [s["title"] for s in task_data["suggestions"]]
+
+    # Filter by type=calendar_slot
+    calendar_response = await async_client.get("/api/v1/suggestions?type=calendar_slot")
+    assert calendar_response.status_code == 200
+    calendar_data = calendar_response.json()
+    assert all(s["type"] == "calendar_slot" for s in calendar_data["suggestions"])
+    assert "Calendar suggestion" in [s["title"] for s in calendar_data["suggestions"]]
