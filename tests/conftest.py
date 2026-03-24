@@ -76,3 +76,15 @@ async def test_user(test_db: Database) -> dict[str, str]:
         "timezone": "Europe/Moscow",
         "language_preference": "ru"
     }
+
+
+# Override get_database for tests
+@pytest.fixture(autouse=True)
+def override_get_database(test_db):
+    """Override get_database to use test database."""
+    import opti.db.connection
+    original_get_database = opti.db.connection.get_database
+    opti.db.connection._database = test_db
+    yield
+    opti.db.connection._database = None
+    opti.db.connection.get_database = original_get_database

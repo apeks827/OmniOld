@@ -10,6 +10,7 @@ from opti.api.routers import tasks
 from opti.api.routers import calendar
 from opti.api.routers import ui
 from opti.api.routers import pages
+from opti.api.routers import suggestions
 from opti.db.connection import get_database
 from opti.shared.config import get_config
 from opti.shared.errors import OptiException
@@ -52,6 +53,7 @@ app.mount("/static", StaticFiles(directory="opti/api/static"), name="static")
 # Include routers
 app.include_router(tasks.router)
 app.include_router(calendar.router)
+app.include_router(suggestions.router)
 app.include_router(ui.router)
 app.include_router(pages.router)
 
