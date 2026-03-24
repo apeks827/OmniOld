@@ -1,9 +1,10 @@
 <template>
-  <AppShell title="Dashboard" subtitle="A calm overview of your task flow, with fast capture and the next items that matter.">
+  <AppShell title="Dashboard" subtitle="Operational overview, quick capture, and the next tasks that matter.">
     <div class="space-y-6">
-      <QuickCapture @task-created="handleTaskCreated" />
-
-      <DashboardStats :stats="taskStore.stats" />
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+        <QuickCapture @task-created="handleTaskCreated" />
+        <DashboardStats :stats="taskStore.stats" />
+      </div>
 
       <TaskList
         :tasks="recentTasks"
