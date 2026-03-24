@@ -53,7 +53,7 @@ app.mount("/static", StaticFiles(directory="opti/api/static"), name="static")
 # Include routers
 app.include_router(tasks.router)
 app.include_router(calendar.router)
-app.include_router(suggestions.router)
+app.include_router(suggestions.router, prefix="/api/v1")
 app.include_router(ui.router)
 app.include_router(pages.router)
 

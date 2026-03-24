@@ -104,12 +104,11 @@ class SuggestionAgent:
         ]
         
         # Get upcoming calendar slots (next 7 days)
-        end_time = now + timedelta(days=7)
+        end_date = now + timedelta(days=7)
         calendar_slots = await self.calendar_service.list_slots(
             user_id=user_id,
-            start_time=now,
-            end_time=end_time,
-            limit=50,
+            start_date=now,
+            end_date=end_date,
         )
         
         return {

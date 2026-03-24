@@ -62,9 +62,16 @@ async def get_suggestion_agent(
 ) -> SuggestionAgent:
     """Get SuggestionAgent instance."""
     llm_client = LLMClient()
-    task_service = await get_task_service(db)
-    calendar_service = await get_calendar_service(db)
-    suggestion_service = await get_suggestion_service(db)
+    
+    # Create services directly instead of calling dependency functions
+    task_repository = TaskRepository(db)
+    task_service = TaskService(task_repository)
+    
+    calendar_repository = CalendarSlotRepository(db)
+    calendar_service = CalendarSlotService(calendar_repository)
+    
+    suggestion_repository = SuggestionRepository(db)
+    suggestion_service = SuggestionService(suggestion_repository)
     
     return SuggestionAgent(
         llm_client=llm_client,

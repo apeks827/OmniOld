@@ -10,8 +10,8 @@ from opti.shared.errors import NotFoundError, ValidationError
 class TaskService:
     """Service for task business logic."""
     
-    def __init__(self, db: Database):
-        self.repository = TaskRepository(db)
+    def __init__(self, repository: TaskRepository):
+        self.repository = repository
     
     async def create_task(self, user_id: str, task_data: TaskCreate) -> Task:
         """Create a new task."""

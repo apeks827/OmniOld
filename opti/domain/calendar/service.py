@@ -15,8 +15,8 @@ from opti.shared.errors import ConflictError, NotFoundError, ValidationError
 class CalendarSlotService:
     """Service for calendar slot business logic."""
 
-    def __init__(self, db: Database):
-        self.repository = CalendarSlotRepository(db)
+    def __init__(self, repository: CalendarSlotRepository):
+        self.repository = repository
 
     async def create_slot(self, user_id: str, slot_data: CalendarSlotCreate) -> CalendarSlot:
         """Create a new calendar slot."""
