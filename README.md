@@ -2,117 +2,118 @@
 
 A personal assistant system for life planning and task management. Helps with task classification, time slot optimization, context-aware suggestions, and integration with personal workflows.
 
+## Status: Stage 0 Reset Complete
+
+This repository has undergone a controlled reset. The new structure follows `docs/RESET_BLUEPRINT.md`.
+
+**Current state:**
+- ✅ Clean skeleton structure in place
+- ✅ Legacy code archived in `_legacy/`
+- ⏳ Backend foundation (Stage 1) - ready to implement
+- ⏳ Tasks vertical slice (Stage 2) - pending
+- ⏳ Dashboard, Calendar, Settings (Stages 3-5) - pending
+
+**Next step:** Implement Stage 1 (Backend Foundation) per blueprint.
+
+## Architecture
+
+### Backend
+- Runtime: FastAPI
+- Database: SQLite + aiosqlite
+- Structure:
+  - `opti/core/` - config, db, logging, errors
+  - `opti/domains/` - business modules (tasks, calendar, settings)
+  - `opti/api/` - HTTP schemas and routers
+  - `db/migrations/` - SQL migrations
+
+### Frontend
+- Runtime: Vue 3 + TypeScript + Vite
+- State: Pinia
+- Routing: Vue Router
+- Styling: Tailwind
+- Structure:
+  - `opti-frontend/src/api/` - HTTP clients
+  - `opti-frontend/src/stores/` - Pinia state
+  - `opti-frontend/src/features/` - reusable widgets
+  - `opti-frontend/src/pages/` - page composition
+  - `opti-frontend/src/ui/` - base components
+
 ## Setup
 
 ### Prerequisites
 - Python 3.11+
-- pip
+- Node.js 18+
+- uv (recommended) or pip
 
-### Installation
+### Backend Installation
 
 ```bash
-# Clone the repository
-git clone <repo-url> opti
 cd opti
-
-# Create virtual environment
-python -m venv .venv
+uv venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+uv pip install -e ".[dev]"
+```
 
-# Install dependencies
-pip install -e .
+### Frontend Installation
 
-# Or for development
-pip install -e ".[dev]"
+```bash
+cd opti-frontend
+npm install
 ```
 
 ### Configuration
 
-Copy the example configuration file:
-
 ```bash
 cp config.toml.example config.toml
-```
-
-Edit `config.toml` with your settings, including LLM API keys.
-
-Create a `.env` file with your API keys:
-
-```bash
 cp .env.example .env
-# Edit .env with your actual API keys
+# Edit both files with your settings
 ```
 
-### Initialize Database
+### Run (when implemented)
 
+Backend:
 ```bash
-# Initialize the database (creates tables)
-python -m opti.db.migrate
+uvicorn opti.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### Run the Application
-
+Frontend:
 ```bash
-# Start the API server
-uvicorn opti.api.main:app --reload --host 127.0.0.1 --port 8000
+cd opti-frontend
+npm run dev
 ```
-
-## Usage
-
-The API will be available at `http://127.0.0.1:8000`. 
-
-Available endpoints:
-- `/api/v1/tasks` - Task management
-- `/api/v1/calendar/slots` - Calendar management
-- `/api/v1/suggestions` - AI suggestions
-- `/health` - Health check
 
 ## Development
 
 ### Running Tests
 
 ```bash
-# Run all tests
 pytest
-
-# Run with coverage
 pytest --cov=opti
-
-# Run specific test file
-pytest tests/unit/test_example.py
 ```
 
 ### Linting
 
 ```bash
-# Check code style
 ruff check opti/
-
-# Format code
 ruff format opti/
-
-# Type checking
 mypy opti/
 ```
 
-### Adding Dependencies
+## Implementation Order
 
-Dependencies are managed in `pyproject.toml`. After adding dependencies, reinstall:
+Per `docs/RESET_BLUEPRINT.md`:
 
-```bash
-pip install -e ".[dev]"
-```
+1. **Stage 1: Backend Foundation** - app factory, core, migrations, health endpoint
+2. **Stage 2: Tasks Slice** - full vertical slice (data → API → frontend)
+3. **Stage 3: Dashboard** - composition page using tasks
+4. **Stage 4: Calendar Slice** - calendar CRUD
+5. **Stage 5: Settings Slice** - settings persistence
+6. **Stage 6: Polish** - UX consistency, empty states, errors
+7. **Stage 7: AI Layer** - suggestions/agents (optional, after core is stable)
 
-## Architecture
+## Legacy Code
 
-This system follows a layered architecture:
-- `api/` - FastAPI application and routing
-- `domain/` - Business logic and domain models
-- `agents/` - LLM-powered processing
-- `db/` - Database connections and migrations
-- `integrations/` - External system adapters
-- `shared/` - Cross-cutting concerns (config, logging, etc.)
-- `tests/` - Unit and integration tests
+Original implementation archived in `_legacy/` for reference during rebuild.
 
 ## License
 
