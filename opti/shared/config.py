@@ -35,7 +35,7 @@ class LLMConfig(BaseSettings):
     """LLM provider configuration."""
     
     provider: str = "omnirouter"
-    api_key: Optional[str] = None
+    api_key: Optional[str] = "sk-6ed369d6e111ebb8-oy6cde-a2d61312"
     base_url: str = "http://127.0.0.1:20128/v1"
     default_model: str = "simple-tasks"
     timeout_seconds: int = 30
