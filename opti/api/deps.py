@@ -12,6 +12,8 @@ from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.calendar.service import CalendarService
 from opti.domains.settings.repository import SettingsRepository
 from opti.domains.settings.service import SettingsService
+from opti.domains.suggestions.repository import SuggestionRepository
+from opti.domains.suggestions.service import SuggestionService
 
 
 async def get_task_repository(
@@ -54,3 +56,17 @@ async def get_settings_service(
 ) -> SettingsService:
     """Get settings service instance."""
     return SettingsService(repository)
+
+
+async def get_suggestion_repository(
+    connection: aiosqlite.Connection = Depends(get_db_connection)
+) -> SuggestionRepository:
+    """Get suggestion repository instance."""
+    return SuggestionRepository(connection)
+
+
+async def get_suggestion_service(
+    repository: SuggestionRepository = Depends(get_suggestion_repository)
+) -> SuggestionService:
+    """Get suggestion service instance."""
+    return SuggestionService(repository)

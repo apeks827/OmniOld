@@ -6,6 +6,7 @@ const DashboardPage = () => import('@/pages/DashboardPage.vue')
 const TasksPage = () => import('@/pages/TasksPage.vue')
 const CalendarPage = () => import('@/pages/CalendarPage.vue')
 const SettingsPage = () => import('@/pages/SettingsPage.vue')
+const SuggestionsPage = () => import('@/pages/SuggestionsPage.vue')
 
 const routes = [
   {
@@ -22,6 +23,11 @@ const routes = [
     path: '/calendar',
     name: 'Calendar',
     component: CalendarPage
+  },
+  {
+    path: '/suggestions',
+    name: 'Suggestions',
+    component: SuggestionsPage
   },
   {
     path: '/settings',

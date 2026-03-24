@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
     # Configure CORS
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"] if settings.debug else ["http://localhost:5173", "http://localhost:5174"],
+        allow_origins=["*"] if settings.debug else ["http://localhost:5173", "http://localhost:5174", "http://192.168.1.58:5174"],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
