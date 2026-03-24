@@ -8,6 +8,8 @@ import aiosqlite
 from opti.core.db import get_db_connection
 from opti.domains.tasks.repository import TaskRepository
 from opti.domains.tasks.service import TaskService
+from opti.domains.calendar.repository import CalendarRepository
+from opti.domains.calendar.service import CalendarService
 
 
 async def get_task_repository(
@@ -22,3 +24,17 @@ async def get_task_service(
 ) -> TaskService:
     """Get task service instance."""
     return TaskService(repository)
+
+
+async def get_calendar_repository(
+    connection: aiosqlite.Connection = Depends(get_db_connection)
+) -> CalendarRepository:
+    """Get calendar repository instance."""
+    return CalendarRepository(connection)
+
+
+async def get_calendar_service(
+    repository: CalendarRepository = Depends(get_calendar_repository)
+) -> CalendarService:
+    """Get calendar service instance."""
+    return CalendarService(repository)
