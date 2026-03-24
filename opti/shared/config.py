@@ -55,6 +55,22 @@ class LocalizationConfig(BaseSettings):
     fallback_language: str = "en"
 
 
+class CalDAVConfig(BaseSettings):
+    """CalDAV sync configuration."""
+    
+    server_url: str = "https://caldav.icloud.com"
+    username: Optional[str] = None
+    password: Optional[str] = None  # App-specific password (encrypted at rest)
+    calendar_name: Optional[str] = None
+    sync_enabled: bool = False
+    
+    model_config = SettingsConfigDict(
+        env_prefix="OPTI_CALDAV_",
+        env_file=".env",
+        extra="ignore"
+    )
+
+
 class Config(BaseSettings):
     """Main application configuration."""
     
@@ -62,6 +78,7 @@ class Config(BaseSettings):
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     localization: LocalizationConfig = Field(default_factory=LocalizationConfig)
+    caldav: CalDAVConfig = Field(default_factory=CalDAVConfig)
     
     model_config = SettingsConfigDict(
         env_file=".env",

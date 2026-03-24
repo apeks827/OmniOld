@@ -69,24 +69,100 @@ class Database:
             raise
     
     async def execute_script(self, sql: str) -> None:
-        """Execute a SQL script."""
+        """Execute a SQL script, handling both batch and individual statements."""
         async with self.get_connection() as conn:
-            await conn.executescript(sql)
-            await conn.commit()
+            # Try executescript first (works for most migrations)
+            try:
+                await conn.executescript(sql)
+                await conn.commit()
+                return
+            except sqlite3.OperationalError as e:
+                # If executescript fails (e.g., with ALTER TABLE), 
+                # fall back to executing statements one by one
+                try:
+                    await conn.rollback()
+                except:
+                    pass  # No transaction to rollback
+            
+            # Split SQL into individual statements
+            statements = [s.strip() for s in sql.split(';') if s.strip()]
+            
+            # Execute statements one by one with proper transaction handling
+            for statement in statements:
+                if not statement:
+                    continue
+                    
+                try:
+                    await conn.execute(statement)
+                    await conn.commit()
+                except sqlite3.OperationalError as stmt_error:
+                    error_msg = str(stmt_error).lower()
+                    # Skip idempotency errors
+                    if any(phrase in error_msg for phrase in [
+                        'duplicate column name',
+                        'already exists',
+                        'table already exists'
+                    ]):
+                        # Rollback failed statement and continue
+                        try:
+                            await conn.rollback()
+                        except:
+                            pass
+                        continue
+                    raise
     
     async def migrate(self) -> None:
         """Run initial migrations."""
         from pathlib import Path
         
-        # Get the path to the migration file
-        migration_path = Path(__file__).parent / "migrations" / "0001_init_core.sql"
+        # Ensure migration tracking table exists
+        async with self.get_connection() as conn:
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    migration_name TEXT PRIMARY KEY,
+                    applied_at TEXT NOT NULL
+                )
+            """)
+            await conn.commit()
         
-        if migration_path.exists():
+        # Get the migrations directory
+        migrations_dir = Path(__file__).parent / "migrations"
+        
+        if not migrations_dir.exists():
+            return
+        
+        # Discover all .sql migration files and sort by filename
+        migration_files = sorted(migrations_dir.glob("*.sql"))
+        
+        # Execute each migration in order if not already applied
+        for migration_path in migration_files:
+            migration_name = migration_path.name
+            
+            # Check if migration already applied
+            async with self.get_connection() as conn:
+                cursor = await conn.execute(
+                    "SELECT 1 FROM schema_migrations WHERE migration_name = ?",
+                    (migration_name,)
+                )
+                already_applied = await cursor.fetchone() is not None
+            
+            if already_applied:
+                continue
+            
+            # Read and execute migration
             with open(migration_path) as f:
                 migration_sql = f.read()
             
-            # Execute migration script
             await self.execute_script(migration_sql)
+            
+            # Record migration as applied
+            async with self.get_connection() as conn:
+                from datetime import datetime, timezone
+                await conn.execute(
+                    "INSERT INTO schema_migrations (migration_name, applied_at) VALUES (?, ?)",
+                    (migration_name, datetime.now(timezone.utc).isoformat())
+                )
+                await conn.commit()
     
     async def health_check(self) -> bool:
         """Check if database is accessible."""
