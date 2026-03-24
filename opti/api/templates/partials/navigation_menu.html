@@ -1,0 +1,7 @@
+<!-- Mobile navigation menu -->
+<nav class="space-y-2">
+    <a href="/" class="block px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 {% if active_page == 'dashboard' %}bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300{% endif %}">Dashboard</a>
+    <a href="/tasks" class="block px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 {% if active_page == 'tasks' %}bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300{% endif %}">Tasks</a>
+    <a href="/calendar" class="block px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 {% if active_page == 'calendar' %}bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300{% endif %}">Calendar</a>
+    <a href="/settings" class="block px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 {% if active_page == 'settings' %}bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300{% endif %}">Settings</a>
+</nav>

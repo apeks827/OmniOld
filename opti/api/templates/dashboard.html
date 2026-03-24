@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard - Opti{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+    <!-- Page Header -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl md:text-3xl font-bold">Dashboard</h1>
+            <p class="text-gray-600 dark:text-gray-400 mt-1">Quick overview of your productivity system</p>
+        </div>
+        <div class="flex gap-2">
+            <button 
+                hx-get="/partials/theme-toggle" 
+                hx-target="#theme-toggle-container" 
+                class="px-4 py-2 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
+                <span id="theme-toggle-container">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646a9 9 0 1011.708 11.708z" />
+                    </svg>
+                    Toggle Theme
+                </span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Quick Task Capture -->
+    <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-semibold">Quick Capture</h2>
+            <button 
+                hx-get="/partials/quick-task-form" 
+                hx-target="#quick-task-form-container" 
+                class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">
+                Expand Form
+            </button>
+        </div>
+        <div id="quick-task-form-container" class="space-y-4">
+            <div class="flex flex-col sm:flex-row gap-3">
+                <input 
+                    type="text" 
+                    name="title" 
+                    placeholder="What's on your mind?" 
+                    class="flex-1 px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    hx-post="/api/tasks"
+                    hx-trigger="keyup[keyCode==13]"
+                    hx-target="#task-list-preview"
+                    hx-swap="afterbegin">
+                <button 
+                    hx-post="/api/tasks"
+                    hx-include="previous input"
+                    hx-target="#task-list-preview"
+                    hx-swap="afterbegin"
+                    class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors">
+                    Add Task
+                </button>
+            </div>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Press Enter to add quickly</p>
+        </div>
+    </section>
+
+    <!-- Stats Cards -->
+    <section id="dashboard-stats"
+             hx-get="/partials/dashboard-stats"
+             hx-trigger="load"
+             class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Stats loaded via HTMX -->
+    </section>
+
+    <!-- Two-column layout for task preview and calendar slots -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Task Preview -->
+        <section class="lg:col-span-1 bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-semibold">Recent Tasks</h2>
+                <a href="/tasks" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">View All</a>
+            </div>
+            <div id="task-list-preview"
+                 hx-get="/partials/tasks"
+                 hx-trigger="load"
+                 class="space-y-3">
+                <!-- Tasks loaded via HTMX -->
+            </div>
+        </section>
+
+        <!-- Upcoming Calendar Slots -->
+        <section class="lg:col-span-2 bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-semibold">Upcoming Slots</h2>
+                <a href="/calendar" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">Open Calendar</a>
+            </div>
+            <div id="dashboard-slots"
+                 hx-get="/partials/dashboard-slots"
+                 hx-trigger="load"
+                 class="space-y-4">
+                <!-- Calendar slots loaded via HTMX -->
+            </div>
+        </section>
+    </div>
+
+    <!-- Focus Section -->
+    <section class="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl shadow-sm p-6 text-white">
+        <div class="max-w-2xl">
+            <h2 class="text-xl font-semibold mb-2">Focus Mode</h2>
+            <p class="mb-4 opacity-90">Prioritize your most important task for maximum productivity.</p>
+            <button class="px-6 py-3 bg-white text-indigo-700 hover:bg-gray-100 rounded-lg font-medium transition-colors">
+                Enter Focus Mode
+            </button>
+        </div>
+    </section>
+</div>
+{% endblock %}

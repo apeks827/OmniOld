@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+
+{% block title %}Tasks - Opti{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl md:text-3xl font-bold">Tasks</h1>
+            <p class="text-gray-600 dark:text-gray-400 mt-1">Manage your tasks and track progress</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <button 
+                hx-get="/partials/theme-toggle" 
+                hx-target="#theme-toggle-container" 
+                class="px-4 py-2 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
+                <span id="theme-toggle-container">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646a9 9 0 1011.708 11.708z" />
+                    </svg>
+                    Theme
+                </span>
+            </button>
+            <button 
+                hx-get="/partials/quick-task-form" 
+                hx-target="#add-task-modal" 
+                hx-swap="innerHTML"
+                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors">
+                Add Task
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters and Controls -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 flex flex-wrap items-center gap-4">
+        <div class="flex flex-wrap gap-2">
+            <button class="px-3 py-1.5 text-sm bg-indigo-100 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-200 rounded-lg font-medium">
+                All Tasks
+            </button>
+            <button class="px-3 py-1.5 text-sm bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg">
+                Active
+            </button>
+            <button class="px-3 py-1.5 text-sm bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg">
+                Completed
+            </button>
+        </div>
+        
+        <div class="ml-auto flex gap-2">
+            <select class="px-3 py-1.5 text-sm bg-gray-100 dark:bg-gray-700 rounded-lg border-none">
+                <option>Sort by: Recent</option>
+                <option>Sort by: Due Soon</option>
+                <option>Sort by: Priority</option>
+            </select>
+            <button class="px-3 py-1.5 text-sm bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg">
+                Filter
+            </button>
+        </div>
+    </div>
+
+    <!-- Task List -->
+    <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm overflow-hidden">
+        <div id="task-list-full"
+             hx-get="/partials/tasks"
+             hx-trigger="load"
+             class="divide-y divide-gray-200 dark:divide-gray-700">
+            <!-- Tasks loaded via HTMX -->
+        </div>
+    </section>
+
+    <!-- Add Task Modal (loaded via HTMX) -->
+    <div id="add-task-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <!-- Modal content loaded via HTMX -->
+    </div>
+</div>
+{% endblock %}

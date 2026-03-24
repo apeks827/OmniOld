@@ -1,5 +1,5 @@
 -- Users table (multi-user foundation)
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
     display_name TEXT NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE users (
 );
 
 -- Tasks table
-CREATE TABLE tasks (
+CREATE TABLE IF NOT EXISTS tasks (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     title TEXT NOT NULL,
@@ -39,7 +39,7 @@ CREATE TABLE tasks (
 );
 
 -- Calendar slots table
-CREATE TABLE calendar_slots (
+CREATE TABLE IF NOT EXISTS calendar_slots (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     title TEXT NOT NULL,
@@ -59,7 +59,7 @@ CREATE TABLE calendar_slots (
 );
 
 -- Suggestions table
-CREATE TABLE suggestions (
+CREATE TABLE IF NOT EXISTS suggestions (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     trigger_context TEXT NOT NULL,  -- JSON
@@ -79,7 +79,7 @@ CREATE TABLE suggestions (
 );
 
 -- Action decisions (audit trail)
-CREATE TABLE action_decisions (
+CREATE TABLE IF NOT EXISTS action_decisions (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     action_kind TEXT NOT NULL,
@@ -96,12 +96,12 @@ CREATE TABLE action_decisions (
 );
 
 -- Indexes for common queries
-CREATE INDEX idx_tasks_user_status ON tasks(user_id, status);
-CREATE INDEX idx_tasks_due_date ON tasks(due_date) WHERE due_date IS NOT NULL;
-CREATE INDEX idx_calendar_slots_user_time ON calendar_slots(user_id, start_time, end_time);
-CREATE INDEX idx_suggestions_user_status ON suggestions(user_id, status);
-CREATE INDEX idx_action_decisions_user_created ON action_decisions(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_tasks_user_status ON tasks(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date) WHERE due_date IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_calendar_slots_user_time ON calendar_slots(user_id, start_time, end_time);
+CREATE INDEX IF NOT EXISTS idx_suggestions_user_status ON suggestions(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_action_decisions_user_created ON action_decisions(user_id, created_at);
 
--- Insert default placeholder user for development
-INSERT INTO users (id, username, display_name, timezone, language_preference, created_at, updated_at, is_active)
+-- Insert default placeholder user for development (only if not exists)
+INSERT OR IGNORE INTO users (id, username, display_name, timezone, language_preference, created_at, updated_at, is_active)
 VALUES ('placeholder_user_id', 'placeholder', 'Placeholder User', 'Europe/Moscow', 'ru', datetime('now'), datetime('now'), 1);

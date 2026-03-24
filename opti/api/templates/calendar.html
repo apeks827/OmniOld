@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+
+{% block title %}Calendar - Opti{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Page Header -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl md:text-3xl font-bold">Calendar</h1>
+            <p class="text-gray-600 dark:text-gray-400 mt-1">Visualize and manage your time slots</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <button 
+                hx-get="/partials/theme-toggle" 
+                hx-target="#theme-toggle-container" 
+                class="px-4 py-2 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
+                <span id="theme-toggle-container">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646a9 9 0 1011.708 11.708z" />
+                    </svg>
+                    Theme
+                </span>
+            </button>
+            <div class="flex bg-gray-100 dark:bg-gray-700 rounded-lg p-1">
+                <button class="px-3 py-1.5 text-sm font-medium rounded-md bg-white dark:bg-gray-600 shadow-sm">Day</button>
+                <button class="px-3 py-1.5 text-sm font-medium rounded-md hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">Week</button>
+                <button class="px-3 py-1.5 text-sm font-medium rounded-md hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">Month</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Calendar Controls -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <button class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                </svg>
+            </button>
+            <h2 class="text-lg font-semibold">Today, March 24, 2026</h2>
+            <button class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                </svg>
+            </button>
+        </div>
+        <button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors">
+            New Slot
+        </button>
+    </div>
+
+    <!-- Calendar Grid -->
+    <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm overflow-hidden">
+        <div id="calendar-grid"
+             hx-get="/partials/calendar"
+             hx-trigger="load"
+             class="h-[600px] overflow-y-auto">
+            <!-- Calendar loaded via HTMX -->
+        </div>
+    </section>
+
+    <!-- Drag-and-Drop Instructions -->
+    <section class="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800 rounded-xl p-4">
+        <div class="flex items-start gap-3">
+            <div class="flex-shrink-0 mt-0.5">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01" />
+                </svg>
+            </div>
+            <div>
+                <h3 class="font-medium text-indigo-800 dark:text-indigo-200">Drag & Drop</h3>
+                <p class="text-sm text-indigo-700 dark:text-indigo-300 mt-1">Drag tasks to schedule them into calendar slots. Rearrange slots by dragging between times.</p>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}

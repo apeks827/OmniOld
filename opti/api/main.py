@@ -4,9 +4,12 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from opti.api.routers import tasks
 from opti.api.routers import calendar
+from opti.api.routers import ui
+from opti.api.routers import pages
 from opti.db.connection import get_database
 from opti.shared.config import get_config
 from opti.shared.errors import OptiException
@@ -21,13 +24,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Startup
     config = get_config()
     setup_logging()
-    logger.info("Starting Opti application", port=config.server.port)
+    logger.info(f"Starting Opti application on port {config.server.port}")
     
     # Initialize database connection
     db = get_database()
     await db.migrate()
     await db.connect()
-    logger.info("Database connected and migrated", path=str(db.db_path))
+    logger.info(f"Database connected and migrated at {db.db_path}")
     
     yield
     
@@ -43,19 +46,21 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+# Mount static files
+app.mount("/static", StaticFiles(directory="opti/api/static"), name="static")
+
 # Include routers
 app.include_router(tasks.router)
 app.include_router(calendar.router)
+app.include_router(ui.router)
+app.include_router(pages.router)
 
 
 @app.exception_handler(OptiException)
 async def opti_exception_handler(request: Request, exc: OptiException) -> JSONResponse:
     """Handle Opti-specific exceptions."""
     logger.error(
-        "Application error",
-        error_type=type(exc).__name__,
-        error_message=str(exc),
-        path=request.url.path
+        f"Application error: {type(exc).__name__} - {str(exc)} at {request.url.path}"
     )
     return JSONResponse(
         status_code=400,
@@ -70,10 +75,7 @@ async def opti_exception_handler(request: Request, exc: OptiException) -> JSONRe
 async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Handle unexpected exceptions."""
     logger.error(
-        "Unexpected error",
-        error_type=type(exc).__name__,
-        error_message=str(exc),
-        path=request.url.path
+        f"Unexpected error: {type(exc).__name__} - {str(exc)} at {request.url.path}"
     )
     return JSONResponse(
         status_code=500,
