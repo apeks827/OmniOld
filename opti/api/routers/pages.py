@@ -183,3 +183,42 @@ async def delete_task_partial(
 ):
     await task_service.delete_task(task_id=task_id, user_id=user_id)
     return HTMLResponse(content="", status_code=200)
+
+
+@router.get("/partials/tasks/{task_id}/edit", response_class=HTMLResponse)
+async def edit_task_form_partial(
+    request: Request,
+    task_id: str,
+    task_service: TaskService = Depends(get_task_service),
+    user_id: str = Depends(get_current_user_id)
+):
+    task = await task_service.get_task(task_id=task_id, user_id=user_id)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/task_edit_form.html",
+        context={"task": task}
+    )
+
+
+@router.post("/partials/tasks/{task_id}/update", response_class=HTMLResponse)
+async def update_task_partial(
+    request: Request,
+    task_id: str,
+    title: str = Form(...),
+    description: str = Form(None),
+    task_service: TaskService = Depends(get_task_service),
+    user_id: str = Depends(get_current_user_id)
+):
+    from opti.domain.tasks.models import TaskUpdate
+    
+    task_data = TaskUpdate(
+        title=title,
+        description=description
+    )
+    await task_service.update_task(task_id=task_id, user_id=user_id, task_data=task_data)
+    task = await task_service.get_task(task_id=task_id, user_id=user_id)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/task_item.html",
+        context={"task": task}
+    )
