@@ -119,7 +119,7 @@ class CalendarSlotListResponse(BaseModel):
             "start_time": "2024-12-31T10:00:00",
             "end_time": "2024-12-31T11:00:00",
             "location": "Conference Room A",
-            "all_day": false,
+            "all_day": False,
             "created_at": "2024-12-31T09:00:00",
             "updated_at": "2024-12-31T10:00:00"
         }]]
