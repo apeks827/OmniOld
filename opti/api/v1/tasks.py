@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Response, status, Query
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from opti.api.deps import get_task_service
 from opti.domains.tasks.models import Task, TaskStatus, TaskPriority
@@ -26,13 +26,27 @@ def _to_task_response(task: Task) -> TaskResponse:
     )
 
 
-@router.get("", response_model=TaskListResponse)
+@router.get(
+    "", 
+    response_model=TaskListResponse,
+    summary="List tasks",
+    description="Retrieve a paginated list of tasks with optional filtering by status.",
+    responses={
+        200: {"description": "Successful task list response"},
+        422: {"description": "Invalid query parameters"}
+    }
+)
 async def list_tasks(
-    status: Optional[TaskStatus] = None,
-    limit: int = Query(default=100, ge=1, le=1000),
-    offset: int = Query(default=0, ge=0),
+    status: Optional[TaskStatus] = Query(
+        None, 
+        description="Filter tasks by status",
+        examples=["pending", "completed"]
+    ),
+    limit: int = Query(default=100, ge=1, le=1000, description="Page size limit (1-1000)"),
+    offset: int = Query(default=0, ge=0, description="Page offset (0-based)"),
     service: TaskService = Depends(get_task_service),
 ) -> TaskListResponse:
+    """Get paginated list of tasks."""
     tasks, total = await service.get_tasks(status=status, limit=limit, offset=offset)
     return TaskListResponse(
         tasks=[_to_task_response(task) for task in tasks],
@@ -42,11 +56,22 @@ async def list_tasks(
     )
 
 
-@router.post("", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", 
+    response_model=TaskResponse, 
+    status_code=status.HTTP_201_CREATED,
+    summary="Create task",
+    description="Create a new task with the provided details.",
+    responses={
+        201: {"description": "Task created successfully"},
+        422: {"description": "Invalid task data"}
+    }
+)
 async def create_task(
     payload: TaskCreate,
     service: TaskService = Depends(get_task_service),
 ) -> TaskResponse:
+    """Create a new task."""
     task = await service.create_task(
         title=payload.title,
         description=payload.description,
@@ -57,21 +82,42 @@ async def create_task(
     return _to_task_response(task)
 
 
-@router.get("/{task_id}", response_model=TaskResponse)
+@router.get(
+    "/{task_id}", 
+    response_model=TaskResponse,
+    summary="Get task",
+    description="Retrieve a specific task by ID.",
+    responses={
+        200: {"description": "Task found"},
+        404: {"description": "Task not found"}
+    }
+)
 async def get_task(
     task_id: str,
     service: TaskService = Depends(get_task_service),
 ) -> TaskResponse:
+    """Get task by ID."""
     task = await service.get_task(task_id)
     return _to_task_response(task)
 
 
-@router.patch("/{task_id}", response_model=TaskResponse)
+@router.patch(
+    "/{task_id}", 
+    response_model=TaskResponse,
+    summary="Update task",
+    description="Update specific fields of a task.",
+    responses={
+        200: {"description": "Task updated successfully"},
+        404: {"description": "Task not found"},
+        422: {"description": "Invalid update data"}
+    }
+)
 async def update_task(
     task_id: str,
     payload: TaskUpdate,
     service: TaskService = Depends(get_task_service),
 ) -> TaskResponse:
+    """Update task fields."""
     task = await service.update_task(
         task_id=task_id,
         title=payload.title,
@@ -84,19 +130,39 @@ async def update_task(
     return _to_task_response(task)
 
 
-@router.post("/{task_id}/complete", response_model=TaskResponse)
+@router.post(
+    "/{task_id}/complete", 
+    response_model=TaskResponse,
+    summary="Complete task",
+    description="Mark a task as completed with current timestamp.",
+    responses={
+        200: {"description": "Task completed successfully"},
+        404: {"description": "Task not found"}
+    }
+)
 async def complete_task(
     task_id: str,
     service: TaskService = Depends(get_task_service),
 ) -> TaskResponse:
+    """Mark task as completed."""
     task = await service.complete_task(task_id)
     return _to_task_response(task)
 
 
-@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{task_id}", 
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete task",
+    description="Permanently delete a task by ID.",
+    responses={
+        204: {"description": "Task deleted successfully"},
+        404: {"description": "Task not found"}
+    }
+)
 async def delete_task(
     task_id: str,
     service: TaskService = Depends(get_task_service),
 ) -> Response:
+    """Delete task by ID."""
     await service.delete_task(task_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

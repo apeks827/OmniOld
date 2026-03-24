@@ -8,41 +8,142 @@ from opti.domains.tasks.models import TaskStatus, TaskPriority
 
 class TaskBase(BaseModel):
     """Base task schema."""
-    title: str = Field(..., min_length=1, max_length=200)
-    description: Optional[str] = Field(None, max_length=2000)
-    status: Optional[TaskStatus] = None
-    priority: Optional[TaskPriority] = None
-    due_date: Optional[datetime] = None
+    title: str = Field(
+        ..., 
+        min_length=1, 
+        max_length=200,
+        description="Task title (1-200 characters)",
+        examples=["Buy groceries", "Complete project proposal", "Schedule dentist appointment"]
+    )
+    description: Optional[str] = Field(
+        None, 
+        max_length=2000,
+        description="Optional task description (up to 2000 characters)",
+        examples=["Weekly grocery shopping including fruits and vegetables", "Finalize Q1 project proposal with team"]
+    )
+    status: Optional[TaskStatus] = Field(
+        None,
+        description="Task status",
+        examples=["pending", "in_progress", "completed", "cancelled"]
+    )
+    priority: Optional[TaskPriority] = Field(
+        None,
+        description="Task priority level",
+        examples=["low", "medium", "high", "urgent"]
+    )
+    due_date: Optional[datetime] = Field(
+        None,
+        description="Task due date/time in ISO 8601 format",
+        examples=["2024-12-31T23:59:59", "2025-06-15T10:30:00"]
+    )
 
 
 class TaskCreate(TaskBase):
     """Schema for creating a new task."""
-    pass
+    status: TaskStatus = Field(
+        TaskStatus.PENDING,
+        description="Initial task status (defaults to pending)",
+        examples=["pending", "in_progress"]
+    )
+    priority: TaskPriority = Field(
+        TaskPriority.MEDIUM,
+        description="Task priority level (defaults to medium)",
+        examples=["low", "medium", "high", "urgent"]
+    )
 
 
 class TaskUpdate(BaseModel):
     """Schema for updating a task."""
-    title: Optional[str] = Field(None, min_length=1, max_length=200)
-    description: Optional[str] = Field(None, max_length=2000)
-    status: Optional[TaskStatus] = None
-    priority: Optional[TaskPriority] = None
-    due_date: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    title: Optional[str] = Field(
+        None, 
+        min_length=1, 
+        max_length=200,
+        description="Updated task title (1-200 characters)",
+        examples=["Updated task title"]
+    )
+    description: Optional[str] = Field(
+        None, 
+        max_length=2000,
+        description="Updated task description (up to 2000 characters)",
+        examples=["Updated task description with more details"]
+    )
+    status: Optional[TaskStatus] = Field(
+        None,
+        description="Updated task status",
+        examples=["pending", "in_progress", "completed", "cancelled"]
+    )
+    priority: Optional[TaskPriority] = Field(
+        None,
+        description="Updated task priority level",
+        examples=["low", "medium", "high", "urgent"]
+    )
+    due_date: Optional[datetime] = Field(
+        None,
+        description="Updated task due date/time in ISO 8601 format",
+        examples=["2024-12-31T23:59:59", "2025-06-15T10:30:00"]
+    )
+    completed_at: Optional[datetime] = Field(
+        None,
+        description="Completion timestamp in ISO 8601 format",
+        examples=["2024-12-31T23:59:59"]
+    )
 
 
 class TaskResponse(TaskBase):
     """Schema for task response."""
-    id: str
-    completed_at: Optional[datetime] = None
-    created_at: datetime
-    updated_at: datetime
+    id: str = Field(
+        ...,
+        description="Unique task identifier (UUID)",
+        examples=["123e4567-e89b-12d3-a456-426614174000", "a1b2c3d4-e5f6-7890-1234-567890abcdef"]
+    )
+    completed_at: Optional[datetime] = Field(
+        None,
+        description="Completion timestamp in ISO 8601 format",
+        examples=["2024-12-31T23:59:59"]
+    )
+    created_at: datetime = Field(
+        ...,
+        description="Task creation timestamp in ISO 8601 format",
+        examples=["2024-12-31T23:59:59"]
+    )
+    updated_at: datetime = Field(
+        ...,
+        description="Task last update timestamp in ISO 8601 format",
+        examples=["2024-12-31T23:59:59"]
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class TaskListResponse(BaseModel):
     """Schema for list of tasks response."""
-    tasks: list[TaskResponse]
-    total: int
-    limit: int
-    offset: int
+    tasks: list[TaskResponse] = Field(
+        ...,
+        description="List of tasks",
+        examples=[[{
+            "id": "123e4567-e89b-12d3-a456-426614174000",
+            "title": "Sample task",
+            "description": "Sample description",
+            "status": "pending",
+            "priority": "medium",
+            "due_date": "2024-12-31T23:59:59",
+            "completed_at": None,
+            "created_at": "2024-12-31T23:59:59",
+            "updated_at": "2024-12-31T23:59:59"
+        }]]
+    )
+    total: int = Field(
+        ...,
+        description="Total number of tasks matching the query",
+        examples=[42]
+    )
+    limit: int = Field(
+        ...,
+        description="Requested page size limit",
+        examples=[100]
+    )
+    offset: int = Field(
+        ...,
+        description="Requested page offset",
+        examples=[0]
+    )
