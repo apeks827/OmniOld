@@ -102,3 +102,7 @@ CREATE INDEX idx_tasks_due_date ON tasks(due_date) WHERE due_date IS NOT NULL;
 CREATE INDEX idx_calendar_slots_user_time ON calendar_slots(user_id, start_time, end_time);
 CREATE INDEX idx_suggestions_user_status ON suggestions(user_id, status);
 CREATE INDEX idx_action_decisions_user_created ON action_decisions(user_id, created_at);
+
+-- Insert default placeholder user for development
+INSERT INTO users (id, username, display_name, timezone, language_preference, created_at, updated_at, is_active)
+VALUES ('placeholder_user_id', 'placeholder', 'Placeholder User', 'Europe/Moscow', 'ru', datetime('now'), datetime('now'), 1);

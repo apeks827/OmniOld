@@ -5,6 +5,7 @@ from typing import AsyncIterator
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from opti.api.routers import tasks
 from opti.db.connection import get_database
 from opti.shared.config import get_config
 from opti.shared.errors import OptiException
@@ -23,8 +24,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     
     # Initialize database connection
     db = get_database()
+    await db.migrate()
     await db.connect()
-    logger.info("Database connected", path=str(db.db_path))
+    logger.info("Database connected and migrated", path=str(db.db_path))
     
     yield
     
@@ -39,6 +41,9 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan
 )
+
+# Include routers
+app.include_router(tasks.router)
 
 
 @app.exception_handler(OptiException)

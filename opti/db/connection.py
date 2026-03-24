@@ -70,16 +70,23 @@ class Database:
     
     async def execute_script(self, sql: str) -> None:
         """Execute a SQL script."""
-        async with self.transaction() as conn:
+        async with self.get_connection() as conn:
             await conn.executescript(sql)
+            await conn.commit()
     
     async def migrate(self) -> None:
         """Run initial migrations."""
-        # For now, just ensure the database file exists
-        # Actual migration system would be more sophisticated
-        conn = await self.connect()
-        await conn.close()
-        self._connection = None  # Force reconnect after migration
+        from pathlib import Path
+        
+        # Get the path to the migration file
+        migration_path = Path(__file__).parent / "migrations" / "0001_init_core.sql"
+        
+        if migration_path.exists():
+            with open(migration_path) as f:
+                migration_sql = f.read()
+            
+            # Execute migration script
+            await self.execute_script(migration_sql)
     
     async def health_check(self) -> bool:
         """Check if database is accessible."""

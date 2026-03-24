@@ -30,7 +30,7 @@ class LLMConfig(BaseSettings):
     """LLM provider configuration."""
     
     provider: str = "openrouter"
-    api_key: str = Field(default="", alias="OPENROUTER_API_KEY")
+    api_key: str = Field(default="", validation_alias="OPENROUTER_API_KEY")
     default_model: str = "anthropic/claude-3.5-sonnet"
     timeout_seconds: int = 10
     max_retries: int = 3
