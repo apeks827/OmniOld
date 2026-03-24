@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Response, status, Query
 
 from opti.api.deps import get_task_service
 from opti.domains.tasks.models import Task, TaskStatus, TaskPriority
@@ -29,8 +29,8 @@ def _to_task_response(task: Task) -> TaskResponse:
 @router.get("", response_model=TaskListResponse)
 async def list_tasks(
     status: Optional[TaskStatus] = None,
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     service: TaskService = Depends(get_task_service),
 ) -> TaskListResponse:
     tasks, total = await service.get_tasks(status=status, limit=limit, offset=offset)

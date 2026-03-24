@@ -114,20 +114,19 @@ const getInitialForm = () => ({
 const form = reactive(getInitialForm());
 
 watch(
-  () => currentTask.value,
+  currentTask,
   (task) => {
-    if (!task) {
+    if (task) {
+      Object.assign(form, {
+        title: task.title,
+        description: task.description ?? '',
+        status: task.status,
+        priority: task.priority,
+        due_date: task.due_date ? toDateTimeLocal(task.due_date) : ''
+      });
+    } else {
       Object.assign(form, getInitialForm());
-      return;
     }
-
-    Object.assign(form, {
-      title: task.title,
-      description: task.description ?? '',
-      status: task.status,
-      priority: task.priority,
-      due_date: task.due_date ? toDateTimeLocal(task.due_date) : ''
-    });
   },
   { immediate: true }
 );
@@ -172,11 +171,11 @@ async function handleSubmit() {
   const created = await tasksStore.createTask(payload);
   if (created) {
     tasksStore.currentTask = created;
+    Object.assign(form, getInitialForm());
   }
 }
 
 function resetForm() {
   tasksStore.currentTask = null;
-  Object.assign(form, getInitialForm());
 }
 </script>

@@ -5,7 +5,7 @@ from typing import Optional, List
 
 from opti.domains.tasks.models import Task, TaskStatus, TaskPriority
 from opti.domains.tasks.repository import TaskRepository
-from opti.core.errors import NotFoundError, ValidationError
+from opti.core.errors import NotFoundError
 
 
 class TaskService:
@@ -21,11 +21,6 @@ class TaskService:
         offset: int = 0
     ) -> tuple[List[Task], int]:
         """Get tasks and total count."""
-        if limit < 1 or limit > 1000:
-            raise ValidationError("Limit must be between 1 and 1000")
-        if offset < 0:
-            raise ValidationError("Offset cannot be negative")
-            
         tasks = await self.repository.list_tasks(status, limit, offset)
         total = await self.repository.count_tasks(status)
         
@@ -33,9 +28,6 @@ class TaskService:
 
     async def get_task(self, task_id: str) -> Task:
         """Get task by ID."""
-        if not task_id:
-            raise ValidationError("Task ID cannot be empty")
-            
         return await self.repository.get_task_by_id(task_id)
 
     async def create_task(
@@ -47,9 +39,6 @@ class TaskService:
         due_date: Optional[datetime] = None
     ) -> Task:
         """Create a new task."""
-        if not title or not title.strip():
-            raise ValidationError("Title cannot be empty")
-            
         # Set defaults if not provided
         status = status or TaskStatus.PENDING
         priority = priority or TaskPriority.MEDIUM
@@ -73,16 +62,11 @@ class TaskService:
         completed_at: Optional[datetime] = None
     ) -> Task:
         """Update an existing task."""
-        if not task_id:
-            raise ValidationError("Task ID cannot be empty")
-            
         # Ensure task exists
         task = await self.repository.get_task_by_id(task_id)
         
         updates = {}
         if title is not None:
-            if not title.strip():
-                raise ValidationError("Title cannot be empty")
             updates["title"] = title.strip()
             
         if description is not None:
@@ -114,9 +98,6 @@ class TaskService:
 
     async def complete_task(self, task_id: str) -> Task:
         """Mark task as completed."""
-        if not task_id:
-            raise ValidationError("Task ID cannot be empty")
-            
         # Check if already completed
         task = await self.repository.get_task_by_id(task_id)
         if task.status == TaskStatus.COMPLETED:
@@ -126,7 +107,4 @@ class TaskService:
 
     async def delete_task(self, task_id: str) -> None:
         """Delete task by ID."""
-        if not task_id:
-            raise ValidationError("Task ID cannot be empty")
-            
         await self.repository.delete_task(task_id)

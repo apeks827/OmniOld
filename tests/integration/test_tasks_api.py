@@ -233,12 +233,12 @@ def test_pagination_validation(client: TestClient):
     """Test pagination parameter validation."""
     # Test invalid limit (too high)
     response = client.get("/api/v1/tasks?limit=2000")
-    assert response.status_code == 400  # Changed from 422 to 400 (custom validation error)
+    assert response.status_code == 422
     
     # Test invalid limit (negative)
     response = client.get("/api/v1/tasks?limit=-1")
-    assert response.status_code == 400  # Changed from 422 to 400 (custom validation error)
+    assert response.status_code == 422
     
     # Test invalid offset (negative)
     response = client.get("/api/v1/tasks?offset=-1")
-    assert response.status_code == 400  # Changed from 422 to 400 (custom validation error)
+    assert response.status_code == 422
