@@ -1,8 +1,8 @@
 <template>
-  <div class="px-6 py-8">
-    <div class="mb-8">
+  <div class="px-4 sm:px-6 py-6 pb-16 md:pb-6">
+    <div class="mb-6">
       <h1 class="text-2xl font-semibold text-gray-900">Calendar</h1>
-      <p class="mt-2 text-gray-600">Manage your schedule and appointments</p>
+      <p class="mt-2 text-sm sm:text-base text-gray-600">Manage your schedule and appointments</p>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -15,7 +15,7 @@
         />
       </div>
 
-      <div>
+      <div class="lg:col-span-1">
         <CalendarEditor />
       </div>
     </div>

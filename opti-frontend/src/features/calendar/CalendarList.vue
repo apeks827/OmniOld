@@ -4,16 +4,28 @@
       <h2 class="text-lg font-medium text-gray-900">Calendar Slots</h2>
     </div>
 
-    <div v-if="loading" class="p-6 text-center text-gray-500">
-      Loading calendar slots...
+    <div v-if="loading" class="p-8 flex flex-col items-center justify-center text-gray-500">
+      <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
+      <p>Loading calendar slots...</p>
     </div>
 
-    <div v-else-if="error" class="p-6 text-center text-red-600">
-      {{ error.message }}
+    <div v-else-if="error" class="p-6">
+      <div class="bg-red-50 border border-red-200 rounded-lg p-6 flex flex-col items-center text-center">
+        <svg class="h-8 w-8 text-red-500 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <p class="text-red-700 font-medium">{{ error.message }}</p>
+      </div>
     </div>
 
-    <div v-else-if="slots.length === 0" class="p-6 text-center text-gray-500">
-      No calendar slots yet. Create your first slot.
+    <div v-else-if="slots.length === 0" class="p-8 flex flex-col items-center justify-center text-center">
+      <div class="bg-gray-50 rounded-full p-4 mb-4">
+        <svg class="h-8 w-8 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      </div>
+      <h3 class="text-lg font-medium text-gray-900 mb-1">No calendar slots</h3>
+      <p class="text-gray-500 max-w-sm mb-6">Create your first calendar slot to start scheduling your time and appointments.</p>
     </div>
 
     <div v-else class="divide-y divide-gray-200">

@@ -1,23 +1,23 @@
 <template>
-  <div class="min-h-screen bg-gray-50">
+  <div class="min-h-screen bg-gray-50 pb-16 md:pb-0">
     <!-- Page Header -->
-    <div class="px-6 py-8 border-b">
+    <div class="px-4 sm:px-6 py-6 border-b">
       <div class="max-w-7xl mx-auto">
-        <h1 class="text-3xl font-bold text-gray-900">Tasks</h1>
-        <p class="mt-2 text-gray-600">Manage your tasks and to-do items</p>
+        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Tasks</h1>
+        <p class="mt-2 text-gray-600 text-sm sm:text-base">Manage your tasks and to-do items</p>
       </div>
     </div>
 
     <!-- Page Content -->
-    <div class="max-w-7xl mx-auto px-6 py-8">
-      <div class="grid gap-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <div class="grid gap-6 lg:grid-cols-3">
         <!-- Left Column: Task List -->
-        <div class="lg:w-2/3">
+        <div class="lg:col-span-2">
           <TaskList />
         </div>
 
         <!-- Right Column: Task Editor -->
-        <div class="lg:w-1/3">
+        <div class="lg:col-span-1">
           <TaskEditor />
         </div>
       </div>

@@ -1,8 +1,8 @@
 <template>
-  <div class="px-6 py-8">
-    <div class="mb-8">
+  <div class="px-4 sm:px-6 py-6 pb-16 md:pb-6">
+    <div class="mb-6">
       <h1 class="text-2xl font-semibold text-gray-900">Dashboard</h1>
-      <p class="mt-2 text-gray-600">Overview of your tasks and productivity</p>
+      <p class="mt-2 text-sm sm:text-base text-gray-600">Overview of your tasks and productivity</p>
     </div>
 
     <!-- Stats Grid -->
@@ -64,27 +64,42 @@
         </div>
       </div>
 
-      <div v-if="tasksStore.loading" class="px-6 py-8 text-center text-gray-500">
-        Loading tasks...
+      <div v-if="tasksStore.loading" class="px-6 py-12 flex flex-col items-center justify-center text-gray-500">
+        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
+        <p>Loading recent tasks...</p>
       </div>
 
-      <div v-else-if="tasksStore.error" class="px-6 py-8 text-center">
-        <p class="text-red-600">{{ tasksStore.error.message }}</p>
-        <button 
-          @click="loadTasks"
-          class="mt-4 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-        >
-          Retry
-        </button>
+      <div v-else-if="tasksStore.error" class="px-6 py-8">
+        <div class="bg-red-50 border border-red-200 rounded-lg p-6 flex flex-col items-center text-center">
+          <svg class="h-8 w-8 text-red-500 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <p class="text-red-700 font-medium">{{ tasksStore.error.message }}</p>
+          <button 
+            @click="loadTasks"
+            class="mt-4 px-4 py-2 bg-red-100 text-red-700 font-medium rounded-md hover:bg-red-200 transition-colors"
+          >
+            Try Again
+          </button>
+        </div>
       </div>
 
-      <div v-else-if="!tasksStore.hasTasks" class="px-6 py-8 text-center text-gray-500">
-        <p>No tasks yet. Create your first task to get started!</p>
+      <div v-else-if="!tasksStore.hasTasks" class="px-6 py-12 flex flex-col items-center justify-center text-center">
+        <div class="bg-gray-50 rounded-full p-4 mb-4">
+          <svg class="h-8 w-8 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+        </div>
+        <h3 class="text-lg font-medium text-gray-900 mb-1">No tasks yet</h3>
+        <p class="text-gray-500 max-w-sm mb-6">Create your first task to start organizing your workflow and tracking your progress.</p>
         <router-link 
           to="/tasks" 
-          class="mt-4 inline-block px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+          class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors font-medium shadow-sm"
         >
-          Go to Tasks
+          <svg class="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          Create Task
         </router-link>
       </div>
 
