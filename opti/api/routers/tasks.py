@@ -7,6 +7,7 @@ from opti.api.deps import get_db
 from opti.api.schemas.tasks import TaskCreateRequest, TaskUpdateRequest, TaskResponse
 from opti.db.connection import Database
 from opti.domain.tasks import TaskService
+from opti.domain.tasks.repository import TaskRepository
 from opti.domain.tasks.models import TaskCreate, TaskUpdate
 
 router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"])
@@ -19,7 +20,8 @@ async def create_task(
 ) -> TaskResponse:
     """Create a new task."""
     try:
-        service = TaskService(db)
+        repository = TaskRepository(db)
+        service = TaskService(repository)
         user_id = "placeholder_user_id"  # In a real app, this would come from auth
         
         # Convert API schema to domain model
@@ -37,7 +39,8 @@ async def get_task(
 ) -> TaskResponse:
     """Get a task by ID."""
     try:
-        service = TaskService(db)
+        repository = TaskRepository(db)
+        service = TaskService(repository)
         user_id = "placeholder_user_id"  # In a real app, this would come from auth
         
         task = await service.get_task(task_id, user_id)
@@ -55,7 +58,8 @@ async def list_tasks(
 ) -> List[TaskResponse]:
     """List tasks for the authenticated user."""
     try:
-        service = TaskService(db)
+        repository = TaskRepository(db)
+        service = TaskService(repository)
         user_id = "placeholder_user_id"  # In a real app, this would come from auth
         
         tasks = await service.list_tasks(user_id, status, limit, offset)
@@ -72,7 +76,8 @@ async def update_task(
 ) -> TaskResponse:
     """Update a task."""
     try:
-        service = TaskService(db)
+        repository = TaskRepository(db)
+        service = TaskService(repository)
         user_id = "placeholder_user_id"  # In a real app, this would come from auth
         
         # Convert API schema to domain model
@@ -90,7 +95,8 @@ async def delete_task(
 ) -> dict:
     """Delete a task."""
     try:
-        service = TaskService(db)
+        repository = TaskRepository(db)
+        service = TaskService(repository)
         user_id = "placeholder_user_id"  # In a real app, this would come from auth
         
         await service.delete_task(task_id, user_id)
@@ -106,7 +112,8 @@ async def complete_task(
 ) -> TaskResponse:
     """Mark a task as complete."""
     try:
-        service = TaskService(db)
+        repository = TaskRepository(db)
+        service = TaskService(repository)
         user_id = "placeholder_user_id"  # In a real app, this would come from auth
         
         task = await service.complete_task(task_id, user_id)
