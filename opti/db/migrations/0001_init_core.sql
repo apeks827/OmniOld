@@ -42,21 +42,20 @@ CREATE TABLE tasks (
 CREATE TABLE calendar_slots (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
-    task_id TEXT,
-    start_time TEXT NOT NULL,
-    end_time TEXT NOT NULL,
     title TEXT NOT NULL,
     description TEXT,
-    is_recurring_instance INTEGER NOT NULL DEFAULT 0,
-    recurrence_rule_id TEXT,
-    source TEXT NOT NULL,
-    confidence REAL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    slot_type TEXT NOT NULL DEFAULT 'event',
+    priority INTEGER NOT NULL DEFAULT 3,
+    status TEXT NOT NULL DEFAULT 'scheduled',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id),
-    FOREIGN KEY (task_id) REFERENCES tasks(id),
     CHECK (start_time < end_time),
-    CHECK (confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0))
+    CHECK (slot_type IN ('meeting', 'task_execution', 'break', 'focus_block', 'event')),
+    CHECK (priority BETWEEN 1 AND 5),
+    CHECK (status IN ('scheduled', 'in_progress', 'completed', 'cancelled', 'rescheduled'))
 );
 
 -- Suggestions table
