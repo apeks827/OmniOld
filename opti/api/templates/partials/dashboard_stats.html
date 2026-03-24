@@ -1,25 +1,19 @@
 <!-- Dashboard stats cards -->
 <div class="p-4 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl border border-indigo-100 dark:border-indigo-800">
     <div class="text-center">
-        <div class="text-2xl font-bold text-indigo-700 dark:text-indigo-300">12</div>
-        <div class="text-sm text-indigo-600 dark:text-indigo-400">Tasks Today</div>
+        <div class="text-2xl font-bold text-indigo-700 dark:text-indigo-300">{{ total_tasks }}</div>
+        <div class="text-sm text-indigo-600 dark:text-indigo-400">Total Tasks</div>
     </div>
 </div>
 <div class="p-4 bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-100 dark:border-green-800">
     <div class="text-center">
-        <div class="text-2xl font-bold text-green-700 dark:text-green-300">8</div>
+        <div class="text-2xl font-bold text-green-700 dark:text-green-300">{{ completed_tasks }}</div>
         <div class="text-sm text-green-600 dark:text-green-400">Completed</div>
     </div>
 </div>
 <div class="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-100 dark:border-yellow-800">
     <div class="text-center">
-        <div class="text-2xl font-bold text-yellow-700 dark:text-yellow-300">3</div>
+        <div class="text-2xl font-bold text-yellow-700 dark:text-yellow-300">{{ pending_tasks }}</div>
         <div class="text-sm text-yellow-600 dark:text-yellow-400">Pending</div>
-    </div>
-</div>
-<div class="p-4 bg-purple-50 dark:bg-purple-900/20 rounded-xl border border-purple-100 dark:border-purple-800">
-    <div class="text-center">
-        <div class="text-2xl font-bold text-purple-700 dark:text-purple-300">1</div>
-        <div class="text-sm text-purple-600 dark:text-purple-400">Overdue</div>
     </div>
 </div>

@@ -1,26 +1,27 @@
 <!-- Upcoming calendar slots -->
 <div class="space-y-4">
-    {% set times = ['09:00 AM', '11:30 AM', '02:00 PM', '04:30 PM', '06:00 PM'] %}
-    {% set tasks = ['Morning Planning', 'Review PR', 'Focus Session', 'Team Sync', 'Wrap-up'] %}
-    {% set durations = ['30 min', '45 min', '2 hours', '1 hour', '30 min'] %}
-    {% for i in range(5) %}
-    <div class="flex items-start p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600 hover:border-indigo-300 dark:hover:border-indigo-600 transition-colors">
-        <div class="flex-shrink-0 w-16 text-center">
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ times[i].split(' ')[0] }}</div>
-            <div class="text-xs text-gray-500 dark:text-gray-400">{{ times[i].split(' ')[1] }}</div>
-        </div>
-        <div class="flex-grow ml-4">
-            <h3 class="font-medium">{{ tasks[i] }}</h3>
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{{ durations[i] }} • Calendar slot {{ i+1 }}</p>
-            <div class="mt-2 flex items-center gap-2">
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300">Scheduled</span>
+    {% if slots %}
+        {% for slot in slots %}
+        <div class="flex items-start p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600 hover:border-indigo-300 dark:hover:border-indigo-600 transition-colors">
+            <div class="flex-shrink-0 w-16 text-center">
+                <div class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ slot.start_time.strftime('%H:%M') }}</div>
+            </div>
+            <div class="flex-grow ml-4">
+                <h3 class="font-medium">{{ slot.title }}</h3>
+                {% if slot.description %}
+                <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{{ slot.description }}</p>
+                {% endif %}
+                <div class="mt-2 flex items-center gap-2">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300">
+                        {{ ((slot.end_time - slot.start_time).total_seconds() / 60) | int }} min
+                    </span>
+                </div>
             </div>
         </div>
-        <button class="p-1.5 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-200 dark:hover:bg-gray-600">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-            </svg>
-        </button>
-    </div>
-    {% endfor %}
+        {% endfor %}
+    {% else %}
+        <div class="text-center py-8 text-gray-500 dark:text-gray-400">
+            <p>No calendar slots for today.</p>
+        </div>
+    {% endif %}
 </div>

@@ -37,25 +37,22 @@
             </button>
         </div>
         <div id="quick-task-form-container" class="space-y-4">
-            <div class="flex flex-col sm:flex-row gap-3">
+            <form class="flex flex-col sm:flex-row gap-3"
+                  hx-post="/partials/tasks/create"
+                  hx-target="#task-list-preview"
+                  hx-swap="innerHTML">
                 <input 
                     type="text" 
                     name="title" 
                     placeholder="What's on your mind?" 
-                    class="flex-1 px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                    hx-post="/api/v1/tasks/"
-                    hx-trigger="keyup[keyCode==13]"
-                    hx-target="#task-list-preview"
-                    hx-swap="afterbegin">
+                    required
+                    class="flex-1 px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
                 <button 
-                    hx-post="/api/v1/tasks/"
-                    hx-include="previous input"
-                    hx-target="#task-list-preview"
-                    hx-swap="afterbegin"
+                    type="submit"
                     class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors">
                     Add Task
                 </button>
-            </div>
+            </form>
             <p class="text-sm text-gray-500 dark:text-gray-400">Press Enter to add quickly</p>
         </div>
     </section>
