@@ -16,6 +16,13 @@
           >
             {{ statusLabel }}
           </span>
+          <router-link
+            v-if="canViewAppliedSlot"
+            :to="`/calendar?slot=${candidate.applied_entity_id}`"
+            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200 transition-colors"
+          >
+            {{ t.suggestions.viewCalendarSlot }}
+          </router-link>
         </div>
         <p class="text-gray-600 text-sm mt-2">
           {{ candidate.reason_summary }}
@@ -50,6 +57,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useSuggestionsStore } from '@/stores/suggestions'
 import { useLanguage } from '@/composables/useLanguage'
 import type { AdaptationCandidate, CandidateKind, SuggestionStatus } from '@/types/suggestion'
@@ -59,6 +67,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const router = useRouter()
 const suggestionsStore = useSuggestionsStore()
 const { t } = useLanguage()
 const loading = ref(false)
@@ -94,6 +103,10 @@ const statusLabel = computed(() => {
   return labels[props.candidate.status]
 })
 
+const canViewAppliedSlot = computed(() =>
+  props.candidate.applied_entity_type === 'calendar_slot' && !!props.candidate.applied_entity_id
+)
+
 function formatDate(dateString: string): string {
   return new Date(dateString).toLocaleDateString(undefined, {
     month: 'short',
@@ -106,7 +119,10 @@ async function acceptCandidate() {
   if (loading.value) return
   loading.value = true
   try {
-    await suggestionsStore.acceptAdaptationCandidate(props.candidate.id)
+    const result = await suggestionsStore.acceptAdaptationCandidate(props.candidate.id)
+    if (result?.appliedEntityType === 'calendar_slot') {
+      router.push(`/calendar?slot=${result.appliedEntityId}`)
+    }
   } finally {
     loading.value = false
   }

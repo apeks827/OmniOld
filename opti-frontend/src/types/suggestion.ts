@@ -25,6 +25,17 @@ export interface ExecutionExplanation {
   evidence_refs: string[];
 }
 
+export interface AdaptationActionSpec {
+  action_type: string;
+  payload: Record<string, unknown>;
+}
+
+export interface AppliedAdaptationResult {
+  entity_type: string;
+  entity_id: string;
+  payload: Record<string, unknown>;
+}
+
 export interface AdaptationCandidate {
   id: string;
   candidate_kind: CandidateKind;
@@ -32,6 +43,11 @@ export interface AdaptationCandidate {
   proposed_change: string;
   reason_summary: string;
   status: SuggestionStatus;
+  action_spec?: AdaptationActionSpec | null;
+  applied_entity_type: string | null;
+  applied_entity_id: string | null;
+  applied_result?: AppliedAdaptationResult | null;
+  applied_at?: string | null;
   created_at: string;
 }
 
@@ -72,4 +88,12 @@ export interface TaskCandidateAcceptResponse {
   candidate: TaskCandidate;
   task_id: string;
   task_created: boolean;
+}
+
+export interface AdaptationCandidateAcceptResponse {
+  message: string;
+  candidate: AdaptationCandidate;
+  applied_entity_type: string;
+  applied_entity_id: string;
+  mutation_applied: boolean;
 }

@@ -62,13 +62,20 @@
             <p class="text-xs text-gray-600 mb-2 line-clamp-2">
               {{ candidate.reason_summary }}
             </p>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <span
                 class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
                 :class="getKindBadgeClass(candidate.candidate_kind)"
               >
                 {{ t.suggestions.candidateKinds[candidate.candidate_kind] }}
               </span>
+              <router-link
+                v-if="candidate.applied_entity_type === 'calendar_slot' && candidate.applied_entity_id"
+                :to="`/calendar?slot=${candidate.applied_entity_id}`"
+                class="inline-flex items-center text-xs text-blue-600 hover:text-blue-700"
+              >
+                {{ t.suggestions.viewCalendarSlot }}
+              </router-link>
             </div>
           </div>
           <div class="flex gap-1 shrink-0">
@@ -226,7 +233,10 @@ const handleAcceptAdaptation = async (id: string) => {
   error.value = null
 
   try {
-    await suggestionsStore.acceptAdaptationCandidate(id)
+    const result = await suggestionsStore.acceptAdaptationCandidate(id)
+    if (result?.appliedEntityType === 'calendar_slot') {
+      router.push(`/calendar?slot=${result.appliedEntityId}`)
+    }
   } catch {
     error.value = suggestionsStore.error ?? t.value.common.errorOccurred
   } finally {

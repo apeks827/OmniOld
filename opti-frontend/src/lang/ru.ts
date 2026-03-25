@@ -179,6 +179,8 @@ export const ru = {
     dismissed: "Отклонено",
     pending: "Ожидает",
     viewTask: "Открыть задачу",
+    viewCalendarSlot: "Открыть слот календаря",
+    calendarSlotOpened: "Открыт материализованный слот календаря.",
     bottlenecks: {
       capacity_mismatch: "Несоответствие объёма",
       focus_fragmentation: "Фрагментация фокуса",

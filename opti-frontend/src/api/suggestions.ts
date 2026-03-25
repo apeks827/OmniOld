@@ -5,7 +5,8 @@ import type {
   DailyReviewResponse,
   GenerateDailyReviewResponse,
   SuggestionStatus,
-  TaskCandidateAcceptResponse
+  TaskCandidateAcceptResponse,
+  AdaptationCandidateAcceptResponse
 } from '../types/suggestion'
 
 export class SuggestionsApi {
@@ -27,7 +28,7 @@ export class SuggestionsApi {
   static async updateAdaptationStatus(
     candidateId: string,
     status: SuggestionStatus
-  ): Promise<{ message: string }> {
+  ): Promise<AdaptationCandidateAcceptResponse | { message: string }> {
     const response = await apiClient.patch(
       `/api/v1/suggestions/adaptation-candidates/${candidateId}/status`,
       null,

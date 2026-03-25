@@ -181,6 +181,8 @@ export const en: Translations = {
     dismissed: "Dismissed",
     pending: "Pending",
     viewTask: "View Task",
+    viewCalendarSlot: "View Calendar Slot",
+    calendarSlotOpened: "Opened the materialized calendar slot.",
     bottlenecks: {
       capacity_mismatch: "Capacity Mismatch",
       focus_fragmentation: "Focus Fragmentation",

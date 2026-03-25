@@ -6,7 +6,8 @@ import type {
   AdaptationCandidate,
   TaskCandidate,
   DailyReview,
-  TaskCandidateAcceptResponse
+  TaskCandidateAcceptResponse,
+  AdaptationCandidateAcceptResponse
 } from '../types/suggestion'
 
 export const useSuggestionsStore = defineStore('suggestions', () => {
@@ -89,16 +90,32 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     }
   }
 
-  async function acceptAdaptationCandidate(id: string) {
+  async function acceptAdaptationCandidate(id: string): Promise<{ appliedEntityType: string; appliedEntityId: string } | null> {
     loading.value = true
     error.value = null
 
     try {
-      await SuggestionsApi.updateAdaptationStatus(id, 'accepted')
+      const response = await SuggestionsApi.updateAdaptationStatus(id, 'accepted')
+
+      if ('applied_entity_id' in response) {
+        const acceptResponse = response as AdaptationCandidateAcceptResponse
+        const index = adaptationCandidates.value.findIndex((candidate) => candidate.id === id)
+        if (index !== -1) {
+          adaptationCandidates.value[index] = acceptResponse.candidate
+        }
+
+        return {
+          appliedEntityType: acceptResponse.applied_entity_type,
+          appliedEntityId: acceptResponse.applied_entity_id
+        }
+      }
+
       const index = adaptationCandidates.value.findIndex((candidate) => candidate.id === id)
       if (index !== -1) {
         adaptationCandidates.value[index].status = 'accepted'
       }
+
+      return null
     } catch (e: unknown) {
       const apiError = toApiError(e)
       error.value = apiError.message
