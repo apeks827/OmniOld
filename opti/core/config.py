@@ -43,7 +43,7 @@ class Settings(BaseSettings):
         description="Model name to use for task extraction and suggestions"
     )
     llm_timeout: int = Field(
-        default=30,
+        default=60,
         description="LLM request timeout in seconds"
     )
     llm_max_retries: int = Field(

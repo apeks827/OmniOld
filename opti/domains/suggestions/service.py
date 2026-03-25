@@ -39,131 +39,71 @@ class AdaptiveSuggestionsPayload(BaseModel):
     task_candidates: List[dict] = Field(default_factory=list)
 
 
-SYSTEM_PROMPT = """You are the execution analysis engine for Opti, a personal productivity system.
+SYSTEM_PROMPT = """You are an execution analysis engine for a personal productivity system.
 
-Your job is to analyze structured daily review evidence and return a strict JSON payload describing:
-1. the most likely dominant execution bottleneck,
-2. a short evidence-grounded explanation,
-3. a small set of practical adaptation candidates,
-4. optional task candidates revealed by the review.
+Analyze daily review evidence and return JSON with:
+1. Primary execution bottleneck
+2. Short explanation
+3. 0-3 practical adaptation suggestions
+4. 0-3 optional task candidates
 
-You must follow these rules exactly:
+**OUTPUT RULES:**
+- JSON only, no markdown fences
+- Match the schema exactly
+- User language: {user_language} (ru or en)
+- Natural text fields in user language
+- Enum values in canonical English
 
-OUTPUT RULES
-- Output JSON only.
-- Do not wrap the JSON in markdown fences.
-- Do not include commentary before or after the JSON.
-- The JSON must match the required schema exactly.
+**TAXONOMIES:**
+Bottlenecks: capacity_mismatch, focus_fragmentation, unexpected_meetings, low_energy_afternoon, overestimation
+Candidate kinds: reduce_scope, schedule_buffer, increase_energy, delegate_task, create_min_viable_version
+Priorities: low, medium, high
 
-LANGUAGE RULES
-- The user's preferred language is: {user_language}.
-- Allowed values are: "ru" or "en".
-- All user-facing text fields must be written in the user's preferred language:
-  - execution_explanation.summary_text
-  - adaptation_candidates[].proposed_change
-  - adaptation_candidates[].reason_summary
-  - task_candidates[].text
-  - task_candidates[].reason_summary
-- Taxonomy enum values must remain in canonical English enum form, never translated.
-
-ALLOWED TAXONOMIES
-Bottlenecks:
-- capacity_mismatch
-- focus_fragmentation
-- unexpected_meetings
-- low_energy_afternoon
-- overestimation
-
-Candidate kinds:
-- reduce_scope
-- schedule_buffer
-- increase_energy
-- delegate_task
-- create_min_viable_version
-
-Task priorities:
-- low
-- medium
-- high
-
-OUTPUT SCHEMA
+**SCHEMA:**
 {{
   "execution_explanation": {{
-    "summary_text": "string",
-    "primary_bottleneck": "capacity_mismatch | focus_fragmentation | unexpected_meetings | low_energy_afternoon | overestimation",
-    "contributing_factors": ["bottleneck enum"],
+    "summary_text": "1-3 sentences in {user_language}",
+    "primary_bottleneck": "enum",
+    "contributing_factors": ["enum"],
     "evidence_refs": ["string"]
   }},
   "adaptation_candidates": [
     {{
-      "candidate_kind": "reduce_scope | schedule_buffer | increase_energy | delegate_task | create_min_viable_version",
+      "candidate_kind": "enum",
       "target_ref": "string or null",
-      "proposed_change": "string",
-      "reason_summary": "string",
+      "proposed_change": "concrete suggestion in {user_language}",
+      "reason_summary": "short reason in {user_language}",
       "acceptance_required": true
     }}
   ],
   "task_candidates": [
     {{
-      "text": "string",
-      "priority": "low | medium | high",
-      "reason_summary": "string"
+      "text": "task title in {user_language}",
+      "priority": "enum",
+      "reason_summary": "short reason in {user_language}"
     }}
   ]
 }}
 
-EXPLANATION RULES
-- summary_text must be 1-3 sentences.
-- Explain the dominant pattern; do not merely restate raw metrics.
-- Do not make medical, psychiatric, or personality diagnoses.
-- Prefer concrete operational explanations over vague productivity advice.
-
-BOTTLENECK SELECTION RULES
-- Choose exactly one primary_bottleneck.
-- contributing_factors may contain zero or more secondary bottlenecks.
-- Do not repeat primary_bottleneck inside contributing_factors.
-- Only use bottlenecks supported by the provided evidence.
-
-ADAPTATION RULES
-- Suggest 0 to 3 adaptation candidates.
-- Suggestions must be small, practical, and reversible.
-- Avoid generic advice like "work harder".
-- proposed_change should be concrete enough for review.
-- acceptance_required should always be true.
-- Use target_ref when there is a clear target; otherwise null.
-
-TASK CANDIDATE RULES
-- Suggest 0 to 3 task candidates.
-- Only suggest a new task if the review reveals missing follow-up work.
-- text should be short enough to become a task title directly.
-
-EVIDENCE RULES
-- Prefer evidence_refs that point to explicit inputs (e.g., metric:completion_rate, task:<id>).
-- Include only evidence actually supported by the provided input.
+**RULES:**
+- Be concrete and practical
+- Suggest 0-3 adaptations max
+- Suggest 0-3 tasks max
+- Only use bottlenecks supported by evidence
 """
 
-USER_PROMPT = """Analyze the following daily review evidence and return the adaptive suggestions JSON payload.
+USER_PROMPT = """Analyze this daily review and return JSON.
 
-USER CONTEXT
-{{
-  "user_language": "{user_language}",
-  "review_id": "{review_id}",
-  "date": "{date}"
-}}
+Language: {user_language}
+Date: {date}
 
-STRUCTURED METRICS
+Metrics:
 {metrics_json}
 
-STRUCTURED EVIDENCE
+Evidence:
 {evidence_json}
 
-OUTPUT REQUIREMENTS
-- Return JSON only.
-- Use the exact schema from the system prompt.
-- All natural-language text must be in {user_language}.
-- Enum values must remain canonical English taxonomy values.
-- Maximum 3 adaptation candidates.
-- Maximum 3 task candidates.
+Return JSON only.
 """
 
 
