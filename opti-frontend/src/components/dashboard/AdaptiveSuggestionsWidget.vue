@@ -116,6 +116,13 @@
               >
                 {{ t.suggestions.priority[candidate.priority] }}
               </span>
+              <router-link
+                v-if="candidate.materialized_task_id"
+                :to="`/tasks?task=${candidate.materialized_task_id}`"
+                class="inline-flex items-center text-xs text-blue-600 hover:text-blue-700"
+              >
+                {{ t.suggestions.viewTask }}
+              </router-link>
             </div>
           </div>
           <div class="flex gap-1 shrink-0">
@@ -148,10 +155,12 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useSuggestionsStore } from '@/stores/suggestions'
 import { useLanguage } from '@/composables/useLanguage'
 import type { CandidateKind, TaskPriority } from '@/types/suggestion'
 
+const router = useRouter()
 const suggestionsStore = useSuggestionsStore()
 const { t } = useLanguage()
 
@@ -245,7 +254,10 @@ const handleAcceptTask = async (id: string) => {
   error.value = null
 
   try {
-    await suggestionsStore.acceptTaskCandidate(id)
+    const taskId = await suggestionsStore.acceptTaskCandidate(id)
+    if (taskId) {
+      router.push(`/tasks?task=${taskId}`)
+    }
   } catch {
     error.value = suggestionsStore.error ?? t.value.common.errorOccurred
   } finally {

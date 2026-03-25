@@ -71,7 +71,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { useTasksStore } from '@/stores/tasks';
 import { useInboxStore } from '@/stores/inbox';
 import TaskList from '@/features/tasks/TaskList.vue';
@@ -80,6 +81,7 @@ import TaskEditor from '@/features/tasks/TaskEditor.vue';
 import QuickTaskCapture from '@/components/inbox/QuickTaskCapture.vue';
 import InboxFeed from '@/components/inbox/InboxFeed.vue';
 
+const route = useRoute();
 const currentView = ref<'list' | 'board'>('board');
 const showCompleted = ref(false);
 
@@ -92,4 +94,13 @@ const refreshAll = async () => {
     inboxStore.fetchInboxItems()
   ]);
 };
+
+onMounted(async () => {
+  await tasksStore.fetchTasks();
+  
+  const taskId = route.query.task as string | undefined;
+  if (taskId) {
+    await tasksStore.fetchTaskById(taskId);
+  }
+});
 </script>

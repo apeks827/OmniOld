@@ -41,6 +41,7 @@ export interface TaskCandidate {
   priority: TaskPriority;
   reason_summary: string;
   status: SuggestionStatus;
+  materialized_task_id: string | null;
   created_at: string;
 }
 
@@ -64,4 +65,11 @@ export interface GenerateDailyReviewResponse {
   execution_explanation: ExecutionExplanation;
   adaptation_candidates: AdaptationCandidate[];
   task_candidates: TaskCandidate[];
+}
+
+export interface TaskCandidateAcceptResponse {
+  message: string;
+  candidate: TaskCandidate;
+  task_id: string;
+  task_created: boolean;
 }

@@ -5,7 +5,8 @@ import { toApiError } from '../api/client'
 import type {
   AdaptationCandidate,
   TaskCandidate,
-  DailyReview
+  DailyReview,
+  TaskCandidateAcceptResponse
 } from '../types/suggestion'
 
 export const useSuggestionsStore = defineStore('suggestions', () => {
@@ -128,16 +129,24 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     }
   }
 
-  async function acceptTaskCandidate(id: string) {
+  async function acceptTaskCandidate(id: string): Promise<string | null> {
     loading.value = true
     error.value = null
 
     try {
-      await SuggestionsApi.updateTaskCandidateStatus(id, 'accepted')
-      const index = taskCandidates.value.findIndex((candidate) => candidate.id === id)
-      if (index !== -1) {
-        taskCandidates.value[index].status = 'accepted'
+      const response = await SuggestionsApi.updateTaskCandidateStatus(id, 'accepted')
+      
+      if ('task_id' in response) {
+        const acceptResponse = response as TaskCandidateAcceptResponse
+        const index = taskCandidates.value.findIndex((candidate) => candidate.id === id)
+        if (index !== -1) {
+          taskCandidates.value[index].status = 'accepted'
+          taskCandidates.value[index].materialized_task_id = acceptResponse.task_id
+        }
+        return acceptResponse.task_id
       }
+      
+      return null
     } catch (e: unknown) {
       const apiError = toApiError(e)
       error.value = apiError.message

@@ -16,6 +16,13 @@
           >
             {{ statusLabel }}
           </span>
+          <router-link
+            v-if="candidate.materialized_task_id"
+            :to="`/tasks?task=${candidate.materialized_task_id}`"
+            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200 transition-colors"
+          >
+            {{ t.suggestions.viewTask }}
+          </router-link>
         </div>
         <p class="text-gray-600 text-sm mt-2">
           {{ candidate.reason_summary }}
@@ -49,6 +56,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useSuggestionsStore } from '@/stores/suggestions'
 import { useLanguage } from '@/composables/useLanguage'
 import type { TaskCandidate, TaskPriority, SuggestionStatus } from '@/types/suggestion'
@@ -58,6 +66,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const router = useRouter()
 const suggestionsStore = useSuggestionsStore()
 const { t } = useLanguage()
 const loading = ref(false)
@@ -103,7 +112,10 @@ async function acceptCandidate() {
   if (loading.value) return
   loading.value = true
   try {
-    await suggestionsStore.acceptTaskCandidate(props.candidate.id)
+    const taskId = await suggestionsStore.acceptTaskCandidate(props.candidate.id)
+    if (taskId) {
+      router.push(`/tasks?task=${taskId}`)
+    }
   } finally {
     loading.value = false
   }

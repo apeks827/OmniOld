@@ -180,6 +180,7 @@ export const en: Translations = {
     accepted: "Accepted",
     dismissed: "Dismissed",
     pending: "Pending",
+    viewTask: "View Task",
     bottlenecks: {
       capacity_mismatch: "Capacity Mismatch",
       focus_fragmentation: "Focus Fragmentation",

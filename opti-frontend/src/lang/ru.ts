@@ -178,6 +178,7 @@ export const ru = {
     accepted: "Принято",
     dismissed: "Отклонено",
     pending: "Ожидает",
+    viewTask: "Открыть задачу",
     bottlenecks: {
       capacity_mismatch: "Несоответствие объёма",
       focus_fragmentation: "Фрагментация фокуса",
