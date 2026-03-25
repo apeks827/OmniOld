@@ -161,5 +161,42 @@ export const en: Translations = {
     createButton: "Create Slot",
     updateButton: "Update Slot",
     cancelButton: "Cancel"
+  },
+  suggestions: {
+    title: "Adaptive Suggestions",
+    subtitle: "Execution analysis and improvement recommendations",
+    loading: "Loading analysis...",
+    generating: "Generating analysis...",
+    noReview: "No analysis created for this date yet",
+    generateButton: "Generate Analysis",
+    refreshButton: "Refresh",
+    explanation: "Explanation",
+    adaptationCandidates: "Adaptation Suggestions",
+    taskCandidates: "Suggested Tasks",
+    noCandidates: "No active suggestions",
+    accept: "Accept",
+    dismiss: "Dismiss",
+    accepted: "Accepted",
+    dismissed: "Dismissed",
+    pending: "Pending",
+    bottlenecks: {
+      capacity_mismatch: "Capacity Mismatch",
+      focus_fragmentation: "Focus Fragmentation",
+      unexpected_meetings: "Unexpected Meetings",
+      low_energy_afternoon: "Low Energy Afternoon",
+      overestimation: "Overestimation"
+    },
+    candidateKinds: {
+      reduce_scope: "Reduce Scope",
+      schedule_buffer: "Schedule Buffer",
+      increase_energy: "Increase Energy",
+      delegate_task: "Delegate Task",
+      create_min_viable_version: "Create Minimal Version"
+    },
+    priority: {
+      low: "Low",
+      medium: "Medium",
+      high: "High"
+    }
   }
 }

@@ -159,5 +159,42 @@ export const ru = {
     createButton: "Создать событие",
     updateButton: "Обновить событие",
     cancelButton: "Отмена"
+  },
+  suggestions: {
+    title: "Адаптивные рекомендации",
+    subtitle: "Анализ выполнения и предложения по улучшению",
+    loading: "Загрузка анализа...",
+    generating: "Генерация анализа...",
+    noReview: "Анализ для этой даты ещё не создан",
+    generateButton: "Создать анализ",
+    refreshButton: "Обновить",
+    explanation: "Объяснение",
+    adaptationCandidates: "Предложения по адаптации",
+    taskCandidates: "Предложенные задачи",
+    noCandidates: "Нет активных предложений",
+    accept: "Принять",
+    dismiss: "Отклонить",
+    accepted: "Принято",
+    dismissed: "Отклонено",
+    pending: "Ожидает",
+    bottlenecks: {
+      capacity_mismatch: "Несоответствие объёма",
+      focus_fragmentation: "Фрагментация фокуса",
+      unexpected_meetings: "Незапланированные встречи",
+      low_energy_afternoon: "Низкая энергия после обеда",
+      overestimation: "Переоценка возможностей"
+    },
+    candidateKinds: {
+      reduce_scope: "Сократить объём",
+      schedule_buffer: "Добавить буфер",
+      increase_energy: "Повысить энергию",
+      delegate_task: "Делегировать задачу",
+      create_min_viable_version: "Создать минимальную версию"
+    },
+    priority: {
+      low: "Низкий",
+      medium: "Средний",
+      high: "Высокий"
+    }
   }
 };

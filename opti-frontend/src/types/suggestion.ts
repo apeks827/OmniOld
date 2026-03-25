@@ -1,38 +1,67 @@
-export type SuggestionType = 'task' | 'calendar_slot' | 'priority_recommendation' | 'deadline_reminder';
-export type SuggestionStatus = 'pending' | 'accepted' | 'rejected';
-export type SuggestionPriority = 'low' | 'medium' | 'high' | 'urgent';
+// Phase 7 Adaptive Suggestions types
 
-export interface Suggestion {
+export type BottleneckType =
+  | 'capacity_mismatch'
+  | 'focus_fragmentation'
+  | 'unexpected_meetings'
+  | 'low_energy_afternoon'
+  | 'overestimation';
+
+export type CandidateKind =
+  | 'reduce_scope'
+  | 'schedule_buffer'
+  | 'increase_energy'
+  | 'delegate_task'
+  | 'create_min_viable_version';
+
+export type SuggestionStatus = 'pending' | 'accepted' | 'dismissed';
+
+export type TaskPriority = 'low' | 'medium' | 'high';
+
+export interface ExecutionExplanation {
+  summary_text: string;
+  primary_bottleneck: BottleneckType;
+  contributing_factors: BottleneckType[];
+  evidence_refs: string[];
+}
+
+export interface AdaptationCandidate {
   id: string;
-  type: SuggestionType;
-  title: string;
-  description: string | null;
-  priority: SuggestionPriority;
-  source_data: Record<string, any> | null;
+  candidate_kind: CandidateKind;
+  target_ref: string | null;
+  proposed_change: string;
+  reason_summary: string;
   status: SuggestionStatus;
   created_at: string;
-  updated_at: string;
 }
 
-export interface SuggestionCreate {
-  type: SuggestionType;
-  title: string;
-  description?: string;
-  priority?: SuggestionPriority;
-  source_data?: Record<string, any>;
-  status?: SuggestionStatus;
+export interface TaskCandidate {
+  id: string;
+  text: string;
+  priority: TaskPriority;
+  reason_summary: string;
+  status: SuggestionStatus;
+  created_at: string;
 }
 
-export interface SuggestionUpdate {
-  title?: string;
-  description?: string;
-  priority?: SuggestionPriority;
-  status?: SuggestionStatus;
+export interface DailyReview {
+  id: string;
+  date: string;
+  summary_text: string;
+  primary_bottleneck: BottleneckType;
+  contributing_factors: BottleneckType[];
+  evidence_refs: string[];
+  created_at: string;
 }
 
-export interface SuggestionListResponse {
-  suggestions: Suggestion[];
-  total: number;
-  limit: number;
-  offset: number;
+export interface DailyReviewResponse {
+  review: DailyReview;
+  adaptation_candidates: AdaptationCandidate[];
+  task_candidates: TaskCandidate[];
+}
+
+export interface GenerateDailyReviewResponse {
+  execution_explanation: ExecutionExplanation;
+  adaptation_candidates: AdaptationCandidate[];
+  task_candidates: TaskCandidate[];
 }

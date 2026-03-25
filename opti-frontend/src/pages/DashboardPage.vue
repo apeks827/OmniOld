@@ -54,7 +54,9 @@
       </div>
     </div>
 
-    <!-- AI Suggestions Widget -->
+    <!-- TODO: Update AI Suggestions Widget for Phase 7 Adaptive Suggestions -->
+    <!-- AI Suggestions Widget temporarily disabled -->
+    <!--
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
       <div class="bg-white rounded-lg shadow-sm border">
         <div class="px-6 py-4 border-b">
@@ -141,6 +143,7 @@
           </div>
         </div>
       </div>
+    -->
 
       <!-- Recent Tasks -->
       <div class="bg-white rounded-lg shadow-sm border">
@@ -248,13 +251,11 @@
 import { computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useTasksStore } from '@/stores/tasks';
-import { useSuggestionsStore } from '@/stores/suggestions';
 import type { Task } from '@/types/task';
 import QuickTaskCapture from '@/components/inbox/QuickTaskCapture.vue';
 
 const router = useRouter();
 const tasksStore = useTasksStore();
-const suggestionsStore = useSuggestionsStore();
 
 const recentTasks = computed(() => tasksStore.tasks.slice(0, 5));
 
@@ -297,10 +298,6 @@ const loadTasks = async () => {
   await tasksStore.fetchTasks();
 };
 
-const loadSuggestions = async () => {
-  await suggestionsStore.fetchSuggestions('pending');
-};
-
 const goToTask = (taskId: string) => {
   router.push('/tasks');
   tasksStore.currentTask = tasksStore.tasks.find(t => t.id === taskId) || null;
@@ -314,26 +311,9 @@ const toggleTaskComplete = async (task: Task) => {
   }
 };
 
-const acceptSuggestion = async (id: string) => {
-  try {
-    await suggestionsStore.acceptSuggestion(id);
-  } catch (error) {
-    console.error('Failed to accept suggestion:', error);
-  }
-};
-
-const rejectSuggestion = async (id: string) => {
-  try {
-    await suggestionsStore.rejectSuggestion(id);
-  } catch (error) {
-    console.error('Failed to reject suggestion:', error);
-  }
-};
-
 onMounted(() => {
   if (!tasksStore.hasTasks) {
     loadTasks();
   }
-  loadSuggestions();
 });
 </script>
