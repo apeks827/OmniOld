@@ -26,7 +26,7 @@ export const SETTING_KEYS = {
 export const DEFAULT_SETTINGS: Record<string, string> = {
   [SETTING_KEYS.THEME]: 'system',
   [SETTING_KEYS.NOTIFICATIONS_ENABLED]: 'true',
-  [SETTING_KEYS.LANGUAGE]: 'en',
+  [SETTING_KEYS.LANGUAGE]: 'ru',
   [SETTING_KEYS.DATE_FORMAT]: 'YYYY-MM-DD',
   [SETTING_KEYS.TIME_FORMAT]: '24h',
 }

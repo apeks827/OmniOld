@@ -4,9 +4,9 @@
     <div class="px-6 py-4 border-b">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="text-lg font-medium text-gray-900">Inbox</h2>
+          <h2 class="text-lg font-medium text-gray-900">{{ t.inbox.title }}</h2>
           <p class="text-sm text-gray-500 mt-1">
-            {{ itemCount }} {{ itemCount === 1 ? 'item' : 'items' }}
+            {{ itemCount }} {{ itemCount === 1 ? t.inbox.itemCount.singular : t.inbox.itemCount.plural }}
           </p>
         </div>
         <button
@@ -24,7 +24,7 @@
     <!-- Loading State -->
     <div v-if="loading && !hasItems" class="p-8 text-center">
       <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-      <p class="mt-2 text-sm text-gray-600">Loading inbox items...</p>
+      <p class="mt-2 text-sm text-gray-600">{{ t.inbox.loading }}</p>
     </div>
 
     <!-- Error State -->
@@ -37,7 +37,7 @@
         </div>
         <div class="ml-3 flex-1">
           <h3 class="text-sm font-medium text-red-800">
-            Failed to load inbox
+            {{ t.inbox.errorTitle }}
           </h3>
           <div class="mt-2 text-sm text-red-700">
             <p>{{ error }}</p>
@@ -47,7 +47,7 @@
               @click="clearError()"
               class="text-sm text-red-800 hover:text-red-900 font-medium"
             >
-              Dismiss
+              {{ t.inbox.errorDismiss }}
             </button>
           </div>
         </div>
@@ -61,9 +61,9 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
         </svg>
       </div>
-      <h3 class="text-lg font-medium text-gray-900 mb-1">All caught up!</h3>
+      <h3 class="text-lg font-medium text-gray-900 mb-1">{{ t.inbox.emptyTitle }}</h3>
       <p class="text-sm text-gray-500 max-w-sm mx-auto">
-        Your inbox is empty. Capture new ideas using the quick capture bar above.
+        {{ t.inbox.emptyDescription }}
       </p>
     </div>
 
@@ -112,20 +112,20 @@
                   v-if="expandedItems[item.id] && item.task_draft_json"
                   class="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-100"
                 >
-                  <div class="text-xs font-medium text-blue-900 mb-2">Enriched Draft:</div>
+                  <div class="text-xs font-medium text-blue-900 mb-2">{{ t.materialize.aiDraftTitle }}:</div>
                   <div class="space-y-1 text-sm text-blue-800">
                     <div v-if="parsedDraft(item)?.title">
-                      <span class="font-medium">Title:</span> {{ parsedDraft(item)?.title }}
+                      <span class="font-medium">{{ t.materialize.taskTitleLabel }}:</span> {{ parsedDraft(item)?.title }}
                     </div>
                     <div v-if="parsedDraft(item)?.description">
-                      <span class="font-medium">Description:</span> {{ parsedDraft(item)?.description }}
+                      <span class="font-medium">{{ t.materialize.descriptionLabel }}:</span> {{ parsedDraft(item)?.description }}
                     </div>
                     <div class="flex gap-4">
                       <div v-if="parsedDraft(item)?.priority">
-                        <span class="font-medium">Priority:</span> {{ parsedDraft(item)?.priority }}
+                        <span class="font-medium">{{ t.materialize.priorityLabel }}:</span> {{ getPriorityLabel(parsedDraft(item)?.priority) }}
                       </div>
                       <div v-if="parsedDraft(item)?.due_date">
-                        <span class="font-medium">Due:</span> {{ formatDate(parsedDraft(item)?.due_date) }}
+                        <span class="font-medium">{{ t.materialize.dueDateLabel }}:</span> {{ formatDate(parsedDraft(item)?.due_date) }}
                       </div>
                     </div>
                   </div>
@@ -138,7 +138,7 @@
                     @click.stop="openMaterializeModal(item)"
                     class="px-3 py-1.5 text-xs font-medium bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
                   >
-                    Accept & Create Task
+                    {{ t.materialize.createButton }}
                   </button>
 
                   <button
@@ -146,7 +146,7 @@
                     @click.stop="enrichItem(item.id)"
                     class="px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
                   >
-                    Enrich
+                    {{ t.common.processing }}
                   </button>
 
                   <button
@@ -154,7 +154,7 @@
                     @click.stop="enrichItem(item.id)"
                     class="px-3 py-1.5 text-xs font-medium bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors"
                   >
-                    Retry
+                    {{ t.common.tryAgain }}
                   </button>
 
                   <button
@@ -162,7 +162,7 @@
                     @click.stop="toggleExpand(item.id)"
                     class="px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 transition-colors"
                   >
-                    Show Details ▼
+                    {{ t.common.next }} ▼
                   </button>
 
                   <button
@@ -170,7 +170,7 @@
                     @click.stop="toggleExpand(item.id)"
                     class="px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 transition-colors"
                   >
-                    Hide Details ▲
+                    {{ t.common.back }} ▲
                   </button>
 
                   <button
@@ -178,7 +178,7 @@
                     @click.stop="discardItem(item.id)"
                     class="px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-red-600 transition-colors"
                   >
-                    Discard
+                    {{ t.common.delete }}
                   </button>
                 </div>
               </div>
@@ -202,6 +202,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useInboxStore } from '@/stores/inbox';
+import { useLanguage } from '@/composables/useLanguage';
 import MaterializeModal from './MaterializeModal.vue';
 import type { InboxItem } from '@/types/inbox';
 
@@ -210,6 +211,7 @@ const emit = defineEmits<{
 }>();
 
 const inboxStore = useInboxStore();
+const { t } = useLanguage();
 
 // Store state
 const { loading, error, items } = storeToRefs(inboxStore);
@@ -307,11 +309,14 @@ const getStatusText = (status: string): string => {
   const statusMap: Record<string, string> = {
     captured: 'Captured',
     enriching: 'Enriching',
-    enriched: 'Ready to Review',
+    enriched: t.value.inbox.quickCapture.statusEnriching, // Using a similar key as "Ready to Review" is semantic
     materialized: 'Materialized',
     auto_materialized: 'Auto-Materialized',
     failed: 'Failed'
   };
+  // Special case for "Ready to Review" to be more semantic
+  if (status === 'enriched') return t.value.inbox.quickCapture.successSavedForReview;
+  
   return statusMap[status] || status;
 };
 
@@ -322,6 +327,16 @@ const parsedDraft = (item: InboxItem) => {
   } catch {
     return null;
   }
+};
+
+const getPriorityLabel = (priority: string | undefined): string => {
+  const priorityMap: Record<string, string> = {
+    low: t.value.priority.low,
+    medium: t.value.priority.medium,
+    high: t.value.priority.high,
+    urgent: t.value.priority.urgent
+  };
+  return priorityMap[priority || ''] || priority || '';
 };
 
 const formatDate = (dateString: string | undefined): string => {
@@ -337,10 +352,10 @@ const formatRelativeTime = (dateString: string): string => {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return 'just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffMins < 1) return t.value.time.justNow;
+  if (diffMins < 60) return t.value.time.minutesAgo.replace('{n}', diffMins.toString());
+  if (diffHours < 24) return t.value.time.hoursAgo.replace('{n}', diffHours.toString());
+  if (diffDays < 7) return t.value.time.daysAgo.replace('{n}', diffDays.toString());
   return date.toLocaleDateString();
 };
 

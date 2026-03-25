@@ -84,6 +84,9 @@ npm run dev
 
 ## Development
 
+See also: `docs/DEVELOPMENT_WORKFLOW.md` for mandatory workspace, environment, and command rules for all contributors and agents.
+
+
 ### Running Tests
 
 ```bash

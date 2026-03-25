@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="px-6 py-4 border-b">
       <div class="flex items-center justify-between">
-        <h2 class="text-lg font-medium text-gray-900">Task Board</h2>
+        <h2 class="text-lg font-medium text-gray-900">{{ t.tasks.boardTitle }}</h2>
         <div class="flex items-center gap-2">
           <button
             @click="fetchTasks()"
@@ -21,7 +21,7 @@
     <!-- Loading State -->
     <div v-if="loading && !hasTasks" class="p-8 text-center">
       <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-      <p class="mt-2 text-sm text-gray-600">Loading tasks...</p>
+      <p class="mt-2 text-sm text-gray-600">{{ t.tasks.loading }}</p>
     </div>
 
     <!-- Error State -->
@@ -34,7 +34,7 @@
         </div>
         <div class="ml-3 flex-1">
           <h3 class="text-sm font-medium text-red-800">
-            Failed to load tasks
+            {{ t.tasks.errorTitle }}
           </h3>
           <div class="mt-2 text-sm text-red-700">
             <p>{{ error.message }}</p>
@@ -44,7 +44,7 @@
               @click="clearError()"
               class="text-sm text-red-800 hover:text-red-900 font-medium"
             >
-              Dismiss
+              {{ t.tasks.errorDismiss }}
             </button>
           </div>
         </div>
@@ -58,9 +58,9 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
         </svg>
       </div>
-      <h3 class="text-lg font-medium text-gray-900 mb-1">No tasks yet</h3>
+      <h3 class="text-lg font-medium text-gray-900 mb-1">{{ t.tasks.emptyTitle }}</h3>
       <p class="text-sm text-gray-500 max-w-sm mx-auto">
-        Create your first task to get started with your workflow.
+        {{ t.tasks.emptyDescription }}
       </p>
     </div>
 
@@ -76,7 +76,7 @@
           @drop="handleDrop($event, 'pending')"
         >
           <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-gray-900">Pending</h3>
+            <h3 class="font-semibold text-gray-900">{{ t.tasks.status.pending }}</h3>
             <span class="bg-gray-200 text-gray-700 text-xs font-medium px-2.5 py-1 rounded-full">
               {{ getTasksByStatus('pending').length }}
             </span>
@@ -91,7 +91,7 @@
               @click="selectTask(task)"
             />
             <div v-if="getTasksByStatus('pending').length === 0" class="text-center py-8 text-sm text-gray-400">
-              No pending tasks
+              {{ t.tasks.column.emptyPending }}
             </div>
           </div>
         </div>
@@ -105,7 +105,7 @@
           @drop="handleDrop($event, 'in_progress')"
         >
           <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-gray-900">In Progress</h3>
+            <h3 class="font-semibold text-gray-900">{{ t.tasks.status.inProgress }}</h3>
             <span class="bg-blue-200 text-blue-700 text-xs font-medium px-2.5 py-1 rounded-full">
               {{ getTasksByStatus('in_progress').length }}
             </span>
@@ -120,7 +120,7 @@
               @click="selectTask(task)"
             />
             <div v-if="getTasksByStatus('in_progress').length === 0" class="text-center py-8 text-sm text-gray-400">
-              No tasks in progress
+              {{ t.tasks.column.emptyInProgress }}
             </div>
           </div>
         </div>
@@ -134,7 +134,7 @@
           @drop="handleDrop($event, 'completed')"
         >
           <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-gray-900">Completed</h3>
+            <h3 class="font-semibold text-gray-900">{{ t.tasks.status.completed }}</h3>
             <span class="bg-green-200 text-green-700 text-xs font-medium px-2.5 py-1 rounded-full">
               {{ getTasksByStatus('completed').length }}
             </span>
@@ -149,7 +149,7 @@
               @click="selectTask(task)"
             />
             <div v-if="getTasksByStatus('completed').length === 0" class="text-center py-8 text-sm text-gray-400">
-              No completed tasks
+              {{ t.tasks.column.emptyCompleted }}
             </div>
           </div>
         </div>
@@ -163,7 +163,7 @@
           @drop="handleDrop($event, 'cancelled')"
         >
           <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-gray-900">Cancelled</h3>
+            <h3 class="font-semibold text-gray-900">{{ t.tasks.status.cancelled }}</h3>
             <span class="bg-red-200 text-red-700 text-xs font-medium px-2.5 py-1 rounded-full">
               {{ getTasksByStatus('cancelled').length }}
             </span>
@@ -178,7 +178,7 @@
               @click="selectTask(task)"
             />
             <div v-if="getTasksByStatus('cancelled').length === 0" class="text-center py-8 text-sm text-gray-400">
-              No cancelled tasks
+              {{ t.tasks.column.emptyCancelled }}
             </div>
           </div>
         </div>
@@ -191,10 +191,12 @@
 import { ref, computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useTasksStore } from '@/stores/tasks';
+import { useLanguage } from '@/composables/useLanguage';
 import TaskCard from './TaskCard.vue';
 import type { Task, TaskStatus } from '@/types/task';
 
 const tasksStore = useTasksStore();
+const { t } = useLanguage();
 
 // Store state
 const { loading, error, tasks, hasTasks } = storeToRefs(tasksStore);
@@ -258,40 +260,35 @@ const handleDrop = async (event: DragEvent, newStatus: TaskStatus) => {
     if (taskIndex !== -1) {
       tasks.value[taskIndex] = { ...taskToUpdate, status: newStatus };
     }
-    
+
+    // Call API
     try {
-      // Make the API call
-      await tasksStore.updateTaskStatus(taskToUpdate.id, newStatus);
-    } catch (error) {
-      // Revert on error
-      console.error('Failed to update task status:', error);
-      if (taskIndex !== -1) {
-        tasks.value[taskIndex] = { ...taskToUpdate, status: originalStatus };
+      const result = await tasksStore.updateTask(taskToUpdate.id, { status: newStatus });
+      if (!result) {
+        // Rollback on failure
+        const rollbackIndex = tasks.value.findIndex(t => t.id === taskToUpdate.id);
+        if (rollbackIndex !== -1) {
+          tasks.value[rollbackIndex] = { ...taskToUpdate, status: originalStatus };
+        }
+      }
+    } catch (err) {
+      // Rollback on error
+      const rollbackIndex = tasks.value.findIndex(t => t.id === taskToUpdate.id);
+      if (rollbackIndex !== -1) {
+        tasks.value[rollbackIndex] = { ...taskToUpdate, status: originalStatus };
       }
     }
   }
   
+  // Reset state
   draggedTask.value = null;
   draggedTaskId.value = null;
 };
 
-// Helper function for column styling
-const getColumnClasses = (status: TaskStatus): string => {
-  const baseClasses = 'bg-gray-50';
-  const hoverClasses: Record<TaskStatus, string> = {
-    pending: 'bg-gray-100',
-    in_progress: 'bg-blue-50',
-    completed: 'bg-green-50',
-    cancelled: 'bg-red-50'
-  };
+const getColumnClasses = (status: TaskStatus) => {
+  const base = 'bg-gray-50 border-2 border-transparent';
+  const dragging = dragOverColumn.value === status ? 'border-blue-400 bg-blue-50/50' : '';
   
-  if (dragOverColumn.value === status) {
-    return `${hoverClasses[status]} border-2 border-dashed border-gray-400`;
-  }
-  
-  return baseClasses;
+  return `${base} ${dragging}`;
 };
-
-// Initial load
-fetchTasks();
 </script>

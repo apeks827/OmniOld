@@ -1,0 +1,140 @@
+export const ru = {
+  inbox: {
+    title: "Входящие",
+    quickCapture: {
+      placeholder: "Что нужно сделать?",
+      addButton: "Добавить",
+      addingButton: "Добавление...",
+      statusCapturing: "Сохраняем...",
+      statusEnriching: "Обрабатываем...",
+      statusMaterializing: "Создаём задачу...",
+      successCreated: "Задача создана!",
+      successSavedForReview: "Сохранено для проверки",
+      errorPrefix: "Ошибка:"
+    },
+    itemCount: {
+      singular: "элемент",
+      plural: "элементов"
+    },
+    refresh: "Обновить",
+    loading: "Загрузка входящих...",
+    errorTitle: "Не удалось загрузить входящие",
+    errorDismiss: "Закрыть",
+    emptyTitle: "Всё разобрано!",
+    emptyDescription: "Входящие пусты. Добавьте новую идею через строку быстрого ввода."
+  },
+  tasks: {
+    boardTitle: "Доска задач",
+    refresh: "Обновить",
+    loading: "Загрузка задач...",
+    errorTitle: "Не удалось загрузить задачи",
+    errorDismiss: "Закрыть",
+    emptyTitle: "Задач пока нет",
+    emptyDescription: "Создайте первую задачу, чтобы начать работу.",
+    status: {
+      pending: "Ожидает",
+      inProgress: "В работе",
+      completed: "Завершено",
+      cancelled: "Отменено"
+    },
+    column: {
+      emptyPending: "Нет задач в ожидании",
+      emptyInProgress: "Нет задач в работе",
+      emptyCompleted: "Нет завершённых задач",
+      emptyCancelled: "Нет отменённых задач"
+    }
+  },
+  materialize: {
+    title: "Создать задачу из входящих",
+    closeButton: "Закрыть",
+    originalText: "Исходный текст",
+    noTextAvailable: "Текст отсутствует",
+    aiDraftTitle: "Черновик от ИИ",
+    editDetailsTitle: "Редактировать детали задачи",
+    taskTitleLabel: "Название задачи",
+    taskTitleRequired: "*",
+    taskTitlePlaceholder: "Введите название задачи",
+    taskTitleError: "Название обязательно",
+    descriptionLabel: "Описание",
+    descriptionPlaceholder: "Дополнительное описание задачи",
+    priorityLabel: "Приоритет",
+    dueDateLabel: "Срок выполнения",
+    cancelButton: "Отменить",
+    createButton: "Принять и создать задачу",
+    creatingButton: "Создание..."
+  },
+  settings: {
+    title: "Настройки",
+    appearance: {
+      title: "Внешний вид",
+      theme: "Тема"
+    },
+    theme: {
+      system: "Системная (авто)",
+      light: "Светлая",
+      dark: "Тёмная"
+    },
+    notifications: {
+      title: "Уведомления",
+      enable: "Включить уведомления"
+    },
+    language: {
+      title: "Язык",
+      label: "Язык интерфейса"
+    },
+    languageOptions: {
+      russian: "Русский",
+      english: "English"
+    },
+    dateTime: {
+      title: "Дата и время",
+      dateFormat: "Формат даты",
+      timeFormat: "Формат времени"
+    },
+    timeFormat: {
+      h24: "24-часовой",
+      h12: "12-часовой (AM/PM)"
+    }
+  },
+  priority: {
+    low: "Низкий",
+    medium: "Средний",
+    high: "Высокий",
+    urgent: "Срочно"
+  },
+  common: {
+    save: "Сохранить",
+    cancel: "Отменить",
+    delete: "Удалить",
+    edit: "Редактировать",
+    close: "Закрыть",
+    confirm: "Подтвердить",
+    back: "Назад",
+    next: "Далее",
+    done: "Готово",
+    loading: "Загрузка...",
+    saving: "Сохранение...",
+    processing: "Обработка...",
+    pleaseWait: "Подождите...",
+    noData: "Нет данных",
+    noResults: "Ничего не найдено",
+    comingSoon: "Скоро",
+    error: "Ошибка",
+    errorOccurred: "Произошла ошибка",
+    tryAgain: "Попробовать снова",
+    contactSupport: "Обратитесь в поддержку"
+  },
+  validation: {
+    required: "Обязательное поле",
+    invalidFormat: "Неверный формат",
+    tooShort: "Слишком короткое значение",
+    tooLong: "Слишком длинное значение"
+  },
+  time: {
+    justNow: "только что",
+    minutesAgo: "{n} мин назад",
+    hoursAgo: "{n} ч назад",
+    daysAgo: "{n} д назад",
+    weeksAgo: "{n} нед назад"
+  }
+};

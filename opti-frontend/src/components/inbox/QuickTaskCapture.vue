@@ -4,7 +4,7 @@
       <input
         v-model="inputText"
         type="text"
-        placeholder="What needs to be done?"
+        :placeholder="t.inbox.quickCapture.placeholder"
         class="task-input"
         :disabled="isProcessing"
         @keyup.enter="handleSubmit"
@@ -14,7 +14,7 @@
         :disabled="!inputText.trim() || isProcessing"
         @click="handleSubmit"
       >
-        <span v-if="!isProcessing">Add</span>
+        <span v-if="!isProcessing">{{ t.inbox.quickCapture.addButton }}</span>
         <span v-else class="spinner">⚡</span>
       </button>
     </div>
@@ -38,11 +38,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { inboxApi } from '@/api/inbox'
+import { useLanguage } from '@/composables/useLanguage'
 import type { ApiError } from '@/types/api'
 
 const emit = defineEmits<{
   created: []
 }>()
+
+const { t } = useLanguage()
 
 const inputText = ref('')
 const isProcessing = ref(false)
@@ -60,25 +63,24 @@ const handleSubmit = async () => {
   
   try {
     // Step 1: Capture
-    setStatus('Capturing...', 'capturing')
+    setStatus(t.value.inbox.quickCapture.statusCapturing, 'capturing')
     const captureResult = await inboxApi.captureTask(inputText.value.trim())
     
     if (captureResult.error) {
       throw captureResult.error
     }
 
-    const itemId = captureResult.data?.id
-    if (!itemId) {
-      throw { code: 'capture_failed', message: 'Failed to capture task' }
+    const item = captureResult.data
+    if (!item?.id) {
+      throw { code: 'capture_failed', message: 'Failed to capture task' } as ApiError
     }
 
     // Step 2: Enrichment is now triggered automatically by the backend
-    const updatedItem = captureResult.data; // Capture now returns updated status
-    if (updatedItem?.status === 'auto_materialized') {
-      setStatus('Task created!', 'success');
+    if ((item as any).status === 'auto_materialized') {
+      setStatus(t.value.inbox.quickCapture.successCreated, 'success');
     } else {
       // Item needs manual review
-      setStatus('Saved to inbox for review', 'partial-success');
+      setStatus(t.value.inbox.quickCapture.successSavedForReview, 'partial-success');
     }
     
     // Clear input and reset after success
@@ -92,7 +94,7 @@ const handleSubmit = async () => {
     
   } catch (error) {
     const apiError = error as ApiError
-    errorMessage.value = `Failed: ${apiError.message}`
+    errorMessage.value = `${t.value.inbox.quickCapture.errorPrefix} ${apiError.message}`
     statusMessage.value = ''
     statusClass.value = ''
     isProcessing.value = false

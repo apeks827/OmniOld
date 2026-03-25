@@ -1,0 +1,142 @@
+import type { Translations } from './index'
+
+export const en: Translations = {
+  inbox: {
+    title: 'Inbox',
+    quickCapture: {
+      placeholder: 'What needs to be done?',
+      addButton: 'Add',
+      addingButton: 'Adding...',
+      statusCapturing: 'Capturing...',
+      statusEnriching: 'Processing...',
+      statusMaterializing: 'Creating task...',
+      successCreated: 'Task created!',
+      successSavedForReview: 'Saved for review',
+      errorPrefix: 'Failed:'
+    },
+    itemCount: {
+      singular: 'item',
+      plural: 'items'
+    },
+    refresh: 'Refresh',
+    loading: 'Loading inbox...',
+    errorTitle: 'Failed to load inbox',
+    errorDismiss: 'Dismiss',
+    emptyTitle: 'All caught up!',
+    emptyDescription: 'Your inbox is empty. Capture a new idea using the quick capture bar.'
+  },
+  tasks: {
+    boardTitle: 'Task Board',
+    refresh: 'Refresh',
+    loading: 'Loading tasks...',
+    errorTitle: 'Failed to load tasks',
+    errorDismiss: 'Dismiss',
+    emptyTitle: 'No tasks yet',
+    emptyDescription: 'Create your first task to get started.',
+    status: {
+      pending: 'Pending',
+      inProgress: 'In Progress',
+      completed: 'Completed',
+      cancelled: 'Cancelled'
+    },
+    column: {
+      emptyPending: 'No pending tasks',
+      emptyInProgress: 'No tasks in progress',
+      emptyCompleted: 'No completed tasks',
+      emptyCancelled: 'No cancelled tasks'
+    }
+  },
+  materialize: {
+    title: 'Create Task from Inbox',
+    closeButton: 'Close',
+    originalText: 'Original Text',
+    noTextAvailable: 'No text available',
+    aiDraftTitle: 'AI-Generated Draft',
+    editDetailsTitle: 'Edit Task Details',
+    taskTitleLabel: 'Task Title',
+    taskTitleRequired: '*',
+    taskTitlePlaceholder: 'Enter task title',
+    taskTitleError: 'Title is required',
+    descriptionLabel: 'Description',
+    descriptionPlaceholder: 'Optional task description',
+    priorityLabel: 'Priority',
+    dueDateLabel: 'Due Date',
+    cancelButton: 'Cancel',
+    createButton: 'Accept & Create Task',
+    creatingButton: 'Creating...'
+  },
+  settings: {
+    title: 'Settings',
+    appearance: {
+      title: 'Appearance',
+      theme: 'Theme'
+    },
+    theme: {
+      system: 'System (Auto)',
+      light: 'Light',
+      dark: 'Dark'
+    },
+    notifications: {
+      title: 'Notifications',
+      enable: 'Enable notifications'
+    },
+    language: {
+      title: 'Language',
+      label: 'Language'
+    },
+    languageOptions: {
+      russian: 'Russian',
+      english: 'English'
+    },
+    dateTime: {
+      title: 'Date & Time',
+      dateFormat: 'Date Format',
+      timeFormat: 'Time Format'
+    },
+    timeFormat: {
+      h24: '24-hour',
+      h12: '12-hour (AM/PM)'
+    }
+  },
+  priority: {
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
+    urgent: 'Urgent'
+  },
+  common: {
+    save: 'Save',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    edit: 'Edit',
+    close: 'Close',
+    confirm: 'Confirm',
+    back: 'Back',
+    next: 'Next',
+    done: 'Done',
+    loading: 'Loading...',
+    saving: 'Saving...',
+    processing: 'Processing...',
+    pleaseWait: 'Please wait...',
+    noData: 'No data',
+    noResults: 'No results',
+    comingSoon: 'Coming soon',
+    error: 'Error',
+    errorOccurred: 'An error occurred',
+    tryAgain: 'Try again',
+    contactSupport: 'Contact support'
+  },
+  validation: {
+    required: 'This field is required',
+    invalidFormat: 'Invalid format',
+    tooShort: 'Value is too short',
+    tooLong: 'Value is too long'
+  },
+  time: {
+    justNow: 'just now',
+    minutesAgo: '{n}m ago',
+    hoursAgo: '{n}h ago',
+    daysAgo: '{n}d ago',
+    weeksAgo: '{n}w ago'
+  }
+}
