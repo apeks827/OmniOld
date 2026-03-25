@@ -23,6 +23,7 @@ def _to_task_response(task: Task) -> TaskResponse:
         completed_at=task.completed_at,
         created_at=task.created_at,
         updated_at=task.updated_at,
+        inbox_item_id=task.inbox_item_id,
     )
 
 

@@ -2,6 +2,7 @@
 
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+import logging
 from opti.domains.inbox.models import InboxItem, InboxItemStatus
 from opti.domains.inbox.schemas import (
     InboxCaptureRequest, 
@@ -18,6 +19,7 @@ from opti.api.deps import get_inbox_service, get_task_repository
 from opti.core.errors import ValidationError
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
+logger = logging.getLogger(__name__)
 
 
 def _to_inbox_item_response(item: InboxItem) -> InboxItemResponse:
@@ -37,7 +39,7 @@ def _to_inbox_item_response(item: InboxItem) -> InboxItemResponse:
     response_model=InboxCaptureResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Capture a new inbox item",
-    description="Captures raw user text into the inbox for later processing.",
+    description="Captures raw user text into the inbox and triggers automatic enrichment.",
 )
 async def capture_inbox_item(
     request: InboxCaptureRequest,
@@ -47,15 +49,27 @@ async def capture_inbox_item(
     Capture a new inbox item from raw text.
     
     This endpoint is the primary entry point for all unstructured text captures.
+    After capture, enrichment is triggered automatically.
     """
     try:
+        # Capture the item
         item = await inbox_service.capture(
             text=request.text,
             source="web_ui_capture"
         )
+        
+        # Trigger enrichment immediately (Phase 7b requirement)
+        try:
+            await inbox_service.enrich_item(item.id)
+        except Exception as enrich_error:
+            # Log enrichment failure but don't fail the capture
+            logger.error(f"Auto-enrichment failed for item {item.id}: {enrich_error}")
+        
+        # Return the item (status may have changed due to enrichment)
+        updated_item = await inbox_service.get_item(item.id)
         return InboxCaptureResponse(
-            id=item.id,
-            status=item.status.value
+            id=updated_item.id,
+            status=updated_item.status.value
         )
     except ValidationError as e:
         raise HTTPException(
@@ -180,12 +194,17 @@ async def materialize_inbox_item(
             title=request.title,
             description=request.description,
             priority=request.priority,
-            due_date=request.due_date
+            due_date=request.due_date,
+            is_auto_materialization=False  # Manual materialization via API
         )
+        
+        # Get updated inbox item to return correct status
+        inbox_item = await inbox_service.get_item(item_id)
+        
         return MaterializeResponse(
             task_id=task.id,
             inbox_item_id=item_id,
-            status="materialized"
+            status=inbox_item.status.value
         )
     except Exception as e:
         # Generic error handler for unexpected issues

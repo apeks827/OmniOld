@@ -1,9 +1,51 @@
 """Inbox domain schemas (data shapes only)."""
 
 from datetime import datetime
-from pydantic import BaseModel, Field, ConfigDict
-from typing import Optional, List
+from pydantic import BaseModel, Field, ConfigDict, field_validator
+from typing import Optional, List, Dict
 from opti.domains.tasks.models import TaskPriority
+
+
+class TaskDraft(BaseModel):
+    """Draft task extracted from user input."""
+    title: str = Field(..., min_length=1, max_length=200)
+    description: Optional[str] = None
+    priority: str = "medium"
+    due_date: Optional[datetime] = None
+    tags: Optional[List[str]] = None
+    deadline_hint: Optional[str] = None
+
+    @field_validator('priority')
+    @classmethod
+    def validate_priority(cls, v: str) -> str:
+        """Ensure priority is lowercase and valid."""
+        if v:
+            v = v.lower()
+            if v not in ['low', 'medium', 'high']:
+                return 'medium'
+        return v or 'medium'
+
+
+class Confidence(BaseModel):
+    """Confidence metrics for LLM enrichment."""
+    score: float = Field(..., ge=0.0, le=1.0, description="Overall confidence score")
+    dimensions: Dict[str, float] = Field(default_factory=dict, description="Per-dimension confidence scores")
+    can_auto_materialize: bool = Field(..., description="Whether confidence is high enough for auto-materialization")
+    reason: Optional[str] = Field(None, description="Human-readable explanation of confidence assessment")
+
+
+class EnrichedTaskDraft(BaseModel):
+    """Enriched task draft with confidence gating."""
+    version: str = Field(default="1.0", description="Schema version for compatibility")
+    task: TaskDraft
+    confidence: Confidence
+    metadata: Dict = Field(default_factory=dict, description="Additional metadata (model, timestamp, etc.)")
+
+    @field_validator('version')
+    @classmethod
+    def validate_version(cls, v: str) -> str:
+        """Ensure version is present."""
+        return v or "1.0"
 
 
 class InboxCaptureRequest(BaseModel):

@@ -8,7 +8,6 @@ from contextlib import asynccontextmanager
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from httpx import AsyncClient, ASGITransport
 
 from opti.core.config import Settings
@@ -97,24 +96,7 @@ async def async_client(test_settings: Settings, initialized_db: Database) -> Asy
         yield test_client
 
 
-@pytest.fixture
-def client(test_settings: Settings, initialized_db: Database) -> Generator[TestClient, None, None]:
-    """Create test client with initialized database."""
-    # Override the global DB instance with our test DB
-    import opti.core.db
-    opti.core.db._db = initialized_db
-    
-    # Create a test-specific lifespan that doesn't run migrations again
-    @asynccontextmanager
-    async def test_lifespan(app: FastAPI):
-        # DB is already initialized by the fixture
-        yield
-        # Cleanup handled by fixture
-    
-    # Import and create app with test lifespan
-    from opti.app import create_app
-    app = create_app()
-    app.router.lifespan_context = test_lifespan
-    
-    with TestClient(app) as test_client:
-        yield test_client
+@pytest_asyncio.fixture
+async def client(async_client: AsyncClient) -> AsyncGenerator[AsyncClient, None]:
+    """Backward-compatible async client fixture alias."""
+    yield async_client

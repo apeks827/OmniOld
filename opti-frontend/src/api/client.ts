@@ -2,7 +2,7 @@ import axios, { AxiosError } from 'axios'
 import type { ApiError } from '@/types/api'
 
 const apiClient = axios.create({
-  baseURL: (import.meta as any).env.VITE_API_BASE_URL ?? 'http://localhost:8000',
+  baseURL: (import.meta as any).env.VITE_API_BASE_URL ?? '/',
   headers: {
     'Content-Type': 'application/json'
   }

@@ -161,7 +161,6 @@
 <script setup lang="ts">
 import { ref, reactive, watch, computed } from 'vue';
 import { useInboxStore } from '@/stores/inbox';
-import { useTasksStore } from '@/stores/tasks';
 import type { InboxItem } from '@/types/inbox';
 import type { TaskPriority } from '@/types/task';
 
@@ -173,7 +172,6 @@ const props = defineProps<{
 const emit = defineEmits(['close', 'created']);
 
 const inboxStore = useInboxStore();
-const tasksStore = useTasksStore();
 
 const loading = ref(false);
 const form = reactive<{
@@ -239,30 +237,30 @@ const closeModal = () => {
 
 const createTask = async () => {
   if (!validateForm()) return;
+  if (!props.item) return;
   
   loading.value = true;
   
   try {
-    // Create the task using the tasks store
-    const createdTask = await tasksStore.createTask({
+    // Materialize the inbox item with user's final edits
+    // The backend will create the task and mark the inbox item as materialized
+    await inboxStore.materializeItem(props.item.id, {
       title: form.title.trim(),
       description: form.description.trim() || null,
       priority: form.priority,
       due_date: form.due_date ? new Date(form.due_date).toISOString() : null
     });
 
-    // If we have an inbox item, mark it as materialized
-    if (props.item && createdTask) {
-      await inboxStore.materializeItem(props.item.id);
-    }
-
     // Reset form and close modal
     resetForm();
-    emit('created');
     closeModal();
+    
+    // Emit created event after everything succeeds
+    emit('created');
   } catch (error) {
-    console.error('Failed to create task:', error);
-    // We might want to show an error message to the user here
+    console.error('Failed to materialize task:', error);
+    // Show error to user
+    alert('Failed to create task. Please try again.');
   } finally {
     loading.value = false;
   }

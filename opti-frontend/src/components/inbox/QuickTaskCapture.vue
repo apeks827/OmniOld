@@ -72,32 +72,14 @@ const handleSubmit = async () => {
       throw { code: 'capture_failed', message: 'Failed to capture task' }
     }
 
-    // Step 2: Enrich
-    setStatus('Processing...', 'enriching')
-    const enrichResult = await inboxApi.enrichItem(itemId)
-    
-    if (enrichResult.error) {
-      throw enrichResult.error
+    // Step 2: Enrichment is now triggered automatically by the backend
+    const updatedItem = captureResult.data; // Capture now returns updated status
+    if (updatedItem?.status === 'auto_materialized') {
+      setStatus('Task created!', 'success');
+    } else {
+      // Item needs manual review
+      setStatus('Saved to inbox for review', 'partial-success');
     }
-
-    // Step 3: Materialize
-    setStatus('Creating task...', 'materializing')
-    const materializeResult = await inboxApi.materializeItem(itemId, {})
-    
-    if (materializeResult.error) {
-      // Graceful failure: item stays in inbox for manual materialization
-      setStatus('Saved to inbox for review', 'partial-success')
-      setTimeout(() => {
-        inputText.value = ''
-        statusMessage.value = ''
-        statusClass.value = ''
-        isProcessing.value = false
-      }, 2000)
-      return
-    }
-
-    // Success
-    setStatus('Task created!', 'success')
     
     // Clear input and reset after success
     setTimeout(() => {

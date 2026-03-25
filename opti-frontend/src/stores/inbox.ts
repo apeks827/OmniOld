@@ -20,7 +20,7 @@ export const useInboxStore = defineStore('inbox', {
     capturedItems: (state) => state.items.filter(item => item.status === 'captured'),
     enrichingItems: (state) => state.items.filter(item => item.status === 'enriching'),
     enrichedItems: (state) => state.items.filter(item => item.status === 'enriched'),
-    materializedItems: (state) => state.items.filter(item => item.status === 'materialized'),
+    materializedItems: (state) => state.items.filter(item => item.status === 'materialized' || item.status === 'auto_materialized'),
     failedItems: (state) => state.items.filter(item => item.status === 'failed')
   },
 
@@ -97,12 +97,12 @@ export const useInboxStore = defineStore('inbox', {
       }
     },
 
-    async materializeItem(id: string) {
+    async materializeItem(id: string, overrides: Record<string, any>) {
       const itemIndex = this.items.findIndex(item => item.id === id);
       if (itemIndex === -1) return;
       
       try {
-        const result = await inboxApi.materializeItem(id);
+        const result = await inboxApi.materializeItem(id, overrides);
         if (result.error) {
           throw new Error(result.error.message || 'Materialization failed');
         }

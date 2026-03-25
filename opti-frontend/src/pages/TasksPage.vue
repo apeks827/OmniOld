@@ -73,6 +73,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useTasksStore } from '@/stores/tasks';
+import { useInboxStore } from '@/stores/inbox';
 import TaskList from '@/features/tasks/TaskList.vue';
 import TaskBoard from '@/features/tasks/TaskBoard.vue';
 import TaskEditor from '@/features/tasks/TaskEditor.vue';
@@ -83,8 +84,12 @@ const currentView = ref<'list' | 'board'>('board');
 const showCompleted = ref(false);
 
 const tasksStore = useTasksStore();
+const inboxStore = useInboxStore();
 
 const refreshAll = async () => {
-  await tasksStore.fetchTasks();
+  await Promise.all([
+    tasksStore.fetchTasks(),
+    inboxStore.fetchInboxItems()
+  ]);
 };
 </script>

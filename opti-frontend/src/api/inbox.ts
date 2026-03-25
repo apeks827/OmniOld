@@ -20,10 +20,10 @@ export const inboxApi = {
   /**
    * Enrich an inbox item
    */
-  async enrichItem(id: string): Promise<{ data: null; error: ApiError | null }> {
+  async enrichItem(id: string): Promise<{ data: any | null; error: ApiError | null }> {
     try {
-      await apiClient.post(`/api/v1/inbox/${id}/enrich`);
-      return { data: null, error: null };
+      const response = await apiClient.post(`/api/v1/inbox/${id}/enrich`);
+      return { data: response.data, error: null };
     } catch (error) {
       return { data: null, error: toApiError(error) };
     }

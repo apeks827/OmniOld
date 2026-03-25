@@ -2,13 +2,19 @@
 
 from typing import Optional, List
 from datetime import datetime
+import logging
+
+from pydantic import ValidationError as PydanticValidationError
 
 from opti.domains.inbox.models import InboxItem, InboxItemStatus
 from opti.domains.inbox.repository import InboxRepository
+from opti.domains.inbox.schemas import EnrichedTaskDraft
 from opti.domains.tasks.models import Task, TaskPriority
 from opti.core.errors import ValidationError
 from opti.core.llm_service import LLMService
 import json
+
+logger = logging.getLogger(__name__)
 
 
 class InboxService:
@@ -17,6 +23,7 @@ class InboxService:
     def __init__(self, repository: InboxRepository, llm_service: LLMService = None) -> None:
         self.repository = repository
         self.llm_service = llm_service or LLMService()
+        self.auto_materialize_counter = 0
 
     async def capture(
         self,
@@ -46,43 +53,74 @@ class InboxService:
         item = await self.get_item(item_id)
         
         # Check current status
-        if item.status != InboxItemStatus.CAPTURED:
-             # Already enriched or in a different state, but let's allow re-enrichment from ENRICHED/FAILED
-             # For Stage 2, let's keep it simple: only allow if in CAPTURED status.
+        if item.status not in [InboxItemStatus.CAPTURED, InboxItemStatus.FAILED]:
+             logger.warning(f"Item {item_id} not in capturable state (status: {item.status}). Skipping enrichment.")
              return item
              
         # Transition to enriching
         await self.repository.update_item(item_id, status=InboxItemStatus.ENRICHING.value)
         
         try:
-            # Deterministic extraction logic (before LLM)
+            # Deterministic extraction logic (for fallback)
             deterministic_draft = self._extract_deterministic(item.text)
             
-            # Bounded LLM extraction
-            llm_draft = await self.llm_service.extract_task_draft(item.text)
+            # Bounded LLM extraction with confidence
+            enriched_draft_dict = await self.llm_service.extract_task_draft_with_confidence(item.text)
             
-            # Combine or fallback
-            if llm_draft:
-                # Prioritize LLM but overlay deterministic if needed (though LLM usually handles both)
-                final_draft = {**deterministic_draft, **llm_draft}
-                # Store the result
-                item = await self.repository.update_item(
-                    item_id, 
-                    status=InboxItemStatus.ENRICHED.value,
-                    task_draft_json=json.dumps(final_draft)
-                )
+            # --- Start of Phase 7b: Gating Logic ---
+            if enriched_draft_dict:
+                try:
+                    # Validate against strict schema
+                    enriched_draft = EnrichedTaskDraft.model_validate(enriched_draft_dict)
+                    
+                    # Store validated, enriched JSON
+                    await self.repository.update_item(
+                        item_id, 
+                        status=InboxItemStatus.ENRICHED.value,
+                        task_draft_json=enriched_draft.model_dump_json()
+                    )
+                    
+                    # High-confidence: auto-materialize
+                    if enriched_draft.confidence.can_auto_materialize:
+                        self.auto_materialize_counter += 1
+                        logger.info(
+                            f"Auto-materializing item {item_id} due to high confidence.",
+                            extra={
+                                "event": "auto_materialize_triggered",
+                                "item_id": item_id,
+                                "confidence_score": enriched_draft.confidence.score,
+                                "routing_decision": "auto_materialize"
+                            }
+                        )
+                        await self.materialize_item(item_id, is_auto_materialization=True)
+                    else:
+                        logger.info(f"Item {item_id} enriched, requires manual review (confidence: {enriched_draft.confidence.score}).")
+
+                    return await self.get_item(item_id)
+
+                except PydanticValidationError as e:
+                    logger.warning(f"LLM output validation failed for item {item_id}: {e}")
+                    # Fallback to deterministic on validation failure
+                    await self.repository.update_item(
+                        item_id,
+                        status=InboxItemStatus.ENRICHED.value,
+                        task_draft_json=json.dumps({"task": deterministic_draft, "confidence": {"score": 0.1, "can_auto_materialize": False, "reason": "LLM output invalid"}})
+                    )
             else:
-                # LLM failed, fallback to deterministic or just the raw text
-                item = await self.repository.update_item(
+                # LLM failed, fallback to deterministic
+                logger.info(f"LLM enrichment failed for item {item_id}, using deterministic fallback.")
+                await self.repository.update_item(
                     item_id,
                     status=InboxItemStatus.ENRICHED.value,
-                    task_draft_json=json.dumps(deterministic_draft)
+                    task_draft_json=json.dumps({"task": deterministic_draft, "confidence": {"score": 0.0, "can_auto_materialize": False, "reason": "LLM failed"}})
                 )
-            return item
+            # --- End of Phase 7b: Gating Logic ---
+            
+            return await self.get_item(item_id)
         except Exception as e:
             # Handle failures gracefully
+            logger.error(f"Error enriching item {item_id}: {e}", exc_info=True)
             await self.repository.update_item(item_id, status=InboxItemStatus.FAILED.value)
-            # Re-raise or return the failed item? For now, return failed item.
             return await self.get_item(item_id)
 
     def _extract_deterministic(self, text: str) -> dict:
@@ -128,20 +166,28 @@ class InboxService:
         title: Optional[str] = None,
         description: Optional[str] = None,
         priority: Optional[TaskPriority] = None,
-        due_date: Optional[datetime] = None
+        due_date: Optional[datetime] = None,
+        is_auto_materialization: bool = False
     ) -> Task:
         """Convert an inbox item to a task and mark the inbox item as materialized."""
         # Get the inbox item
         inbox_item = await self.get_item(item_id)
         
         # Parse the task draft if available
-        import json
         task_draft = {}
+        enriched_draft = None
         if inbox_item.task_draft_json:
             try:
-                task_draft = json.loads(inbox_item.task_draft_json)
-            except json.JSONDecodeError:
-                pass
+                parsed = json.loads(inbox_item.task_draft_json)
+                # Check if it's an EnrichedTaskDraft or legacy format
+                if "task" in parsed and "confidence" in parsed:
+                    enriched_draft = EnrichedTaskDraft.model_validate(parsed)
+                    task_draft = enriched_draft.task.model_dump()
+                else:
+                    # Legacy format
+                    task_draft = parsed
+            except (json.JSONDecodeError, PydanticValidationError) as e:
+                logger.warning(f"Failed to parse task_draft_json for item {item_id}: {e}")
         
         # Use provided overrides or fall back to draft or defaults
         final_title = title or task_draft.get('title') or inbox_item.text
@@ -195,7 +241,10 @@ class InboxService:
             inbox_item_id=item_id  # Link the task to the inbox item
         )
         
-        # Mark the inbox item as materialized
-        await self.repository.update_item(item_id, status=InboxItemStatus.MATERIALIZED.value)
+        # Mark the inbox item as materialized (with auto flag)
+        status_value = InboxItemStatus.AUTO_MATERIALIZED.value if is_auto_materialization else InboxItemStatus.MATERIALIZED.value
+        await self.repository.update_item(item_id, status=status_value)
+        
+        logger.info(f"Item {item_id} materialized to task {task.id} (auto={is_auto_materialization})")
         
         return task

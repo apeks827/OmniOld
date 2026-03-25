@@ -13,6 +13,7 @@ class InboxItemStatus(str, Enum):
     ENRICHING = "enriching"         # Currently being analyzed/enriched
     ENRICHED = "enriched"           # Enrichment complete
     MATERIALIZED = "materialized"   # Converted to actual domain object (task, event, etc.)
+    AUTO_MATERIALIZED = "auto_materialized"  # Automatically materialized via high-confidence LLM
     FAILED = "failed"               # Processing failed
 
 
@@ -48,9 +49,9 @@ class InboxItem:
             self.task_draft_json = json.dumps(task_draft)
         self.updated_at = datetime.now()
 
-    def mark_materialized(self) -> None:
+    def mark_materialized(self, is_auto: bool = False) -> None:
         """Mark the item as materialized (converted to actual domain object)."""
-        self.status = InboxItemStatus.MATERIALIZED
+        self.status = InboxItemStatus.AUTO_MATERIALIZED if is_auto else InboxItemStatus.MATERIALIZED
         self.updated_at = datetime.now()
 
     def mark_failed(self) -> None:

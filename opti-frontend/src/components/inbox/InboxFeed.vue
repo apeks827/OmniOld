@@ -174,7 +174,7 @@
                   </button>
 
                   <button
-                    v-if="item.status !== 'materialized'"
+                    v-if="item.status !== 'materialized' && item.status !== 'auto_materialized'"
                     @click.stop="discardItem(item.id)"
                     class="px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-red-600 transition-colors"
                   >
@@ -222,7 +222,7 @@ const selectedItem = ref<InboxItem | null>(null);
 // Computed
 const visibleItems = computed(() => {
   // Filter out materialized items by default
-  return items.value.filter(item => item.status !== 'materialized');
+  return items.value.filter(item => item.status !== 'materialized' && item.status !== 'auto_materialized');
 });
 
 const hasItems = computed(() => visibleItems.value.length > 0);
@@ -297,6 +297,7 @@ const getStatusColor = (status: string): string => {
     enriching: 'bg-blue-500',
     enriched: 'bg-green-500',
     materialized: 'bg-indigo-500',
+    auto_materialized: 'bg-purple-500',
     failed: 'bg-red-500'
   };
   return colors[status] || 'bg-gray-400';
@@ -308,6 +309,7 @@ const getStatusText = (status: string): string => {
     enriching: 'Enriching',
     enriched: 'Ready to Review',
     materialized: 'Materialized',
+    auto_materialized: 'Auto-Materialized',
     failed: 'Failed'
   };
   return statusMap[status] || status;
