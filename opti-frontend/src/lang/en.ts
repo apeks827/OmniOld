@@ -161,7 +161,19 @@ export const en: Translations = {
     allDayLabel: "All day event",
     createButton: "Create Slot",
     updateButton: "Update Slot",
-    cancelButton: "Cancel"
+    cancelButton: "Cancel",
+    deleteButton: "Delete Event",
+    confirmDelete: "Delete event \"{title}\"? This action cannot be undone.",
+    eventDeleted: "Event deleted",
+    eventNotFound: "Event no longer exists",
+    timeline: "Timeline",
+    noEventsToday: "No events for this day",
+    today: "Today",
+    previousDay: "Previous day",
+    nextDay: "Next day",
+    dragToReschedule: "Drag to reschedule",
+    rescheduleFailed: "Failed to reschedule event",
+    allDayEvents: "All-day events"
   },
   suggestions: {
     title: "Adaptive Suggestions",

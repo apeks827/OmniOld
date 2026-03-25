@@ -159,7 +159,19 @@ export const ru = {
     allDayLabel: "Весь день",
     createButton: "Создать событие",
     updateButton: "Обновить событие",
-    cancelButton: "Отмена"
+    cancelButton: "Отмена",
+    deleteButton: "Удалить событие",
+    confirmDelete: "Удалить событие \"{title}\"? Это действие нельзя отменить.",
+    eventDeleted: "Событие удалено",
+    eventNotFound: "Событие больше не существует",
+    timeline: "Расписание",
+    noEventsToday: "Нет событий на этот день",
+    today: "Сегодня",
+    previousDay: "Предыдущий день",
+    nextDay: "Следующий день",
+    dragToReschedule: "Перетащите для изменения времени",
+    rescheduleFailed: "Не удалось изменить время события",
+    allDayEvents: "События на весь день"
   },
   suggestions: {
     title: "Адаптивные рекомендации",

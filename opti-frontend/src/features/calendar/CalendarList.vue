@@ -33,7 +33,8 @@
         v-for="slot in slots"
         :key="slot.id"
         type="button"
-        class="w-full px-6 py-4 text-left hover:bg-gray-50 transition-colors"
+        class="w-full px-6 py-4 text-left transition-colors"
+        :class="slot.id === selectedSlotId ? 'bg-blue-50 hover:bg-blue-100' : 'hover:bg-gray-50'"
         @click="$emit('select', slot.id)"
       >
         <div class="flex items-start justify-between gap-4">
@@ -70,12 +71,13 @@ import { useLanguage } from '@/composables/useLanguage';
 import type { ApiError } from '@/types/api';
 import type { CalendarSlot } from '@/types/calendar';
 
-const { t } = useLanguage();
+const { t, currentLanguage } = useLanguage();
 
 defineProps<{
   loading: boolean;
   error: ApiError | null;
   slots: CalendarSlot[];
+  selectedSlotId?: string | null;
 }>();
 
 defineEmits<{
@@ -84,7 +86,7 @@ defineEmits<{
 
 function formatDateTime(value: string): string {
   const date = new Date(value);
-  return date.toLocaleString('en-US', {
+  return date.toLocaleString(currentLanguage.value === 'ru' ? 'ru-RU' : 'en-US', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

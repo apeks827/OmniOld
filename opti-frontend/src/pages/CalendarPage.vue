@@ -9,35 +9,60 @@
       {{ deepLinkNotice }}
     </div>
 
+    <div
+      v-if="pageNotice"
+      class="mb-4 rounded-lg px-4 py-3 text-sm"
+      :class="pageNotice.kind === 'success'
+        ? 'border border-green-200 bg-green-50 text-green-800'
+        : 'border border-amber-200 bg-amber-50 text-amber-800'"
+    >
+      {{ pageNotice.message }}
+    </div>
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="lg:col-span-2">
-        <CalendarList
-          :loading="calendarStore.loading"
-          :error="calendarStore.error"
+      <div class="lg:col-span-2 space-y-6">
+        <CalendarDayTimeline
+          :loading="fetchLoading"
+          :error="fetchError"
           :slots="calendarStore.slots"
+          :selected-date="selectedDate"
+          :selected-slot-id="calendarStore.currentSlot?.id"
+          @select="selectSlot"
+          @update:selected-date="selectedDate = $event"
+        />
+
+        <CalendarList
+          :loading="fetchLoading"
+          :error="fetchError"
+          :slots="selectedDaySlots"
+          :selected-slot-id="calendarStore.currentSlot?.id"
           @select="selectSlot"
         />
       </div>
 
       <div class="lg:col-span-1">
-        <CalendarEditor />
+        <CalendarEditor @deleted="handleDeleted" />
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useCalendarStore } from '@/stores/calendar';
 import { useLanguage } from '@/composables/useLanguage';
 import CalendarList from '@/features/calendar/CalendarList.vue';
 import CalendarEditor from '@/features/calendar/CalendarEditor.vue';
+import CalendarDayTimeline from '@/features/calendar/CalendarDayTimeline.vue';
 
 const calendarStore = useCalendarStore();
 const route = useRoute();
 const router = useRouter();
 const { t } = useLanguage();
+
+const selectedDate = ref(getTodayKey());
+const pageNotice = ref<{ kind: 'success' | 'warning'; message: string } | null>(null);
 
 const deepLinkedSlotId = computed(() => {
   const slot = route.query.slot;
@@ -52,8 +77,19 @@ const deepLinkNotice = computed(() => {
   return t.value.suggestions.calendarSlotOpened;
 });
 
+const fetchLoading = computed(() => calendarStore.loading && calendarStore.activeOperation === 'fetch');
+const fetchError = computed(() => calendarStore.activeOperation === 'fetch' ? calendarStore.error : null);
+const selectedDaySlots = computed(() => {
+  return calendarStore.slots.filter(slot => toDateKey(slot.start_time) === selectedDate.value);
+});
+
 const selectSlot = async (slotId: string) => {
+  pageNotice.value = null;
   await calendarStore.fetchSlotById(slotId);
+
+  if (calendarStore.currentSlot) {
+    selectedDate.value = toDateKey(calendarStore.currentSlot.start_time);
+  }
 
   if (route.query.slot !== slotId) {
     router.replace({
@@ -61,6 +97,24 @@ const selectSlot = async (slotId: string) => {
       query: {
         ...route.query,
         slot: slotId
+      }
+    });
+  }
+};
+
+const handleDeleted = ({ slotId, status }: { slotId: string; status: 'deleted' | 'not_found' }) => {
+  pageNotice.value = {
+    kind: status === 'deleted' ? 'success' : 'warning',
+    message: status === 'deleted' ? t.value.calendar.eventDeleted : t.value.calendar.eventNotFound
+  };
+
+  if (route.query.slot === slotId) {
+    router.replace({
+      path: route.path,
+      query: {
+        ...Object.fromEntries(
+          Object.entries(route.query).filter(([key]) => key !== 'slot')
+        )
       }
     });
   }
@@ -74,6 +128,10 @@ const loadCalendarState = async () => {
   if (deepLinkedSlotId.value) {
     await calendarStore.fetchSlotById(deepLinkedSlotId.value);
   }
+
+  if (calendarStore.currentSlot) {
+    selectedDate.value = toDateKey(calendarStore.currentSlot.start_time);
+  }
 };
 
 watch(
@@ -81,6 +139,10 @@ watch(
   async (slotId) => {
     if (typeof slotId === 'string' && slotId.length > 0 && calendarStore.currentSlot?.id !== slotId) {
       await calendarStore.fetchSlotById(slotId);
+
+      if (calendarStore.currentSlot) {
+        selectedDate.value = toDateKey(calendarStore.currentSlot.start_time);
+      }
       return;
     }
 
@@ -90,7 +152,32 @@ watch(
   }
 );
 
+watch(
+  () => calendarStore.currentSlot?.start_time,
+  (startTime) => {
+    if (startTime) {
+      selectedDate.value = toDateKey(startTime);
+    }
+  }
+);
+
 onMounted(async () => {
   await loadCalendarState();
 });
+
+function toDateKey(value: string) {
+  const date = new Date(value);
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function getTodayKey() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 </script>
