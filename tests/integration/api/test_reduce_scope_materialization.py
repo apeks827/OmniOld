@@ -54,9 +54,9 @@ async def test_accepting_reduce_scope_candidate_materializes_subtasks_via_llm(as
     mock_llm_response = """
     {
         "subtasks": [
-            {"title": "Подготовить черновик отчёта", "description": "Первая версия без деталей"},
-            {"title": "Собрать данные для отчёта", "description": "Метрики и графики"},
-            {"title": "Финализировать отчёт", "description": null}
+            {"title": "Подготовить черновик отчёта", "description": "Первая версия без деталей", "estimated_duration_minutes": 45},
+            {"title": "Собрать данные для отчёта", "description": "Метрики и графики", "estimated_duration_minutes": 60},
+            {"title": "Финализировать отчёт", "description": null, "estimated_duration_minutes": 30}
         ]
     }
     """
@@ -94,10 +94,15 @@ async def test_accepting_reduce_scope_candidate_materializes_subtasks_via_llm(as
     first_task = await task_repo.get_task_by_id(applied_result["subtask_ids"][0])
     assert first_task.title == "Подготовить черновик отчёта"
     assert first_task.description == "Первая версия без деталей"
+    assert first_task.estimated_duration_minutes == 45
+
+    second_task = await task_repo.get_task_by_id(applied_result["subtask_ids"][1])
+    assert second_task.estimated_duration_minutes == 60
 
     third_task = await task_repo.get_task_by_id(applied_result["subtask_ids"][2])
     assert third_task.title == "Финализировать отчёт"
     assert third_task.description is None
+    assert third_task.estimated_duration_minutes == 30
 
 
 @pytest.mark.asyncio

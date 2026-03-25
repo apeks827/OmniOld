@@ -53,7 +53,8 @@ class AdaptationCandidateService:
                     f"description={original_task.description or ''}\n"
                     f"priority={original_task.priority.value}\n"
                     f"status={original_task.status.value}\n"
-                    f"due_date={original_task.due_date.isoformat() if original_task.due_date else ''}"
+                    f"due_date={original_task.due_date.isoformat() if original_task.due_date else ''}\n"
+                    f"estimated_duration_minutes={original_task.estimated_duration_minutes if original_task.estimated_duration_minutes is not None else ''}"
                 )
             except Exception as exc:
                 logger.warning(
@@ -63,8 +64,9 @@ class AdaptationCandidateService:
 
         sys_prompt = (
             "You are a planning assistant that decomposes one overloaded task into 2 or 3 smaller, concrete subtasks. "
-            "Return JSON only with shape: {\"subtasks\": [{\"title\": string, \"description\": string|null}, ...]}. "
+            "Return JSON only with shape: {\"subtasks\": [{\"title\": string, \"description\": string|null, \"estimated_duration_minutes\": integer|null}, ...]}. "
             "Rules: produce 2 or 3 subtasks only; titles must be actionable and concise; descriptions optional; "
+            "duration in minutes (15-240 typical), optional if uncertain; "
             "preserve the input language; do not include markdown or explanations."
         )
         usr_prompt = (
@@ -107,15 +109,25 @@ class AdaptationCandidateService:
                 )
             title = str(item.get("title") or "").strip()
             description = item.get("description")
+            duration = item.get("estimated_duration_minutes")
+            
             if not title:
                 raise ConflictError(
                     "Reduce-scope adaptation returned a subtask without title",
                     {"candidate_id": candidate.id},
                 )
+            
+            if duration is not None and not isinstance(duration, int):
+                raise ConflictError(
+                    "Reduce-scope adaptation returned invalid duration type",
+                    {"candidate_id": candidate.id},
+                )
+            
             normalized_subtasks.append(
                 {
                     "title": title,
                     "description": str(description).strip() if description else None,
+                    "estimated_duration_minutes": duration if isinstance(duration, int) else None,
                 }
             )
 
@@ -142,6 +154,7 @@ class AdaptationCandidateService:
                 description=subtask.get("description"),
                 priority=inherited_priority,
                 due_date=inherited_due_date,
+                estimated_duration_minutes=subtask.get("estimated_duration_minutes"),
                 commit=False,
             )
             created_tasks.append(created_task)

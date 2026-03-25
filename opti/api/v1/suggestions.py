@@ -45,6 +45,7 @@ def _serialize_task_candidate(candidate):
         "reason_summary": candidate.reason_summary,
         "status": candidate.status.value,
         "materialized_task_id": candidate.materialized_task_id,
+        "estimated_duration_minutes": candidate.estimated_duration_minutes,
         "created_at": candidate.created_at.isoformat()
     }
 
@@ -609,6 +610,7 @@ async def get_daily_review(
                     "reason_summary": tc.reason_summary,
                     "status": tc.status.value,
                     "materialized_task_id": tc.materialized_task_id,
+                    "estimated_duration_minutes": tc.estimated_duration_minutes,
                     "created_at": tc.created_at.isoformat()
                 }
                 for tc in task_candidates
@@ -732,6 +734,7 @@ async def update_task_candidate_status(
                     "reason_summary": result.candidate.reason_summary,
                     "status": result.candidate.status.value,
                     "materialized_task_id": result.candidate.materialized_task_id,
+                    "estimated_duration_minutes": result.candidate.estimated_duration_minutes,
                     "created_at": result.candidate.created_at.isoformat(),
                 },
                 "task_id": result.task_id,
@@ -852,6 +855,7 @@ async def list_task_candidates_by_review(
                 "reason_summary": tc.reason_summary,
                 "status": tc.status.value,
                 "materialized_task_id": tc.materialized_task_id,
+                "estimated_duration_minutes": tc.estimated_duration_minutes,
                 "created_at": tc.created_at.isoformat()
             }
             for tc in candidates

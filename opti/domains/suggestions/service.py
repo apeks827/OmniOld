@@ -82,7 +82,8 @@ Priorities: low, medium, high
     {{
       "text": "task title in {user_language}",
       "priority": "enum",
-      "reason_summary": "short reason in {user_language}"
+      "reason_summary": "short reason in {user_language}",
+      "estimated_duration_minutes": integer or null  // NEW
     }}
   ]
 }}
@@ -92,6 +93,8 @@ Priorities: low, medium, high
 - Suggest 0-3 adaptations max
 - Suggest 0-3 tasks max
 - Only use bottlenecks supported by evidence
+- If suggesting a task, estimate duration in minutes (15-240 range typical)
+- Duration is optional; omit if uncertain
 """
 
 USER_PROMPT = """Analyze this daily review and return JSON.
@@ -174,17 +177,39 @@ class PlanExplanationService:
         total = len(day_tasks)
         completed = [t for t in day_tasks if t.status == TaskStatus.COMPLETED]
         late = [t for t in day_tasks if t.is_overdue()]
-        
+        pending_tasks = [t for t in day_tasks if t.status == TaskStatus.PENDING]
+
         completion_rate = len(completed) / total if total > 0 else 1.0
-        
+
         # Fetch calendar events for interruption detection
         calendar_slots = await self.calendar_repo.list_slots(
             start_date=dt_start, end_date=dt_end, limit=100
         )
-        
+
         # Simple heuristic: count calendar events as potential interruptions
         interruptions_count = len(calendar_slots)
-        
+
+        total_estimated_work_minutes = sum(
+            t.estimated_duration_minutes for t in pending_tasks
+            if t.estimated_duration_minutes is not None
+        )
+        tasks_without_duration = sum(
+            1 for t in pending_tasks if t.estimated_duration_minutes is None
+        )
+
+        now = datetime.now()
+        remaining_minutes = max(0, int((dt_end - now).total_seconds() / 60)) if now < dt_end else 0
+        calendar_duration_minutes = sum(
+            max(0, int((slot.end_time - slot.start_time).total_seconds() / 60))
+            for slot in calendar_slots
+        )
+        available_time_minutes = max(0, remaining_minutes - calendar_duration_minutes)
+        workload_ratio = (
+            total_estimated_work_minutes / available_time_minutes
+            if available_time_minutes > 0
+            else 0
+        )
+
         # Build metrics dict
         metrics = {
             "completion_rate": completion_rate,
@@ -195,6 +220,10 @@ class PlanExplanationService:
             "context_switch_count": 0,  # Would need tracking
             "morning_completion_rate": completion_rate,  # Simplified
             "afternoon_completion_rate": completion_rate,  # Simplified
+            "total_estimated_work_minutes": total_estimated_work_minutes,
+            "available_time_minutes": available_time_minutes,
+            "workload_ratio": workload_ratio,
+            "tasks_without_duration": tasks_without_duration,
         }
         
         evidence = {
@@ -204,6 +233,14 @@ class PlanExplanationService:
             ],
             "schedule_disruptions": [
                 {"id": s.id, "title": s.title} for s in calendar_slots
+            ],
+            "pending_tasks": [
+                {
+                    "id": t.id,
+                    "title": t.title,
+                    "estimated_duration_minutes": t.estimated_duration_minutes,
+                }
+                for t in pending_tasks
             ],
         }
         
@@ -266,6 +303,7 @@ class PlanExplanationService:
         int_count = metrics.get("interruptions_count", 0)
         m_comp = metrics.get("morning_completion_rate", 0)
         a_comp = metrics.get("afternoon_completion_rate", 0)
+        workload_ratio = metrics.get("workload_ratio", 0)
         
         primary = BottleneckType.OVERESTIMATION
         candidates = []
@@ -307,7 +345,19 @@ class PlanExplanationService:
         summary = summary_default
         
         # Apply rules in priority order
-        if int_count > 5:
+        if workload_ratio > 1.2:
+            primary = BottleneckType.OVERESTIMATION
+            summary = summary_capacity
+            
+            candidates.append({
+                "candidate_kind": CandidateKind.REDUCE_SCOPE.value,
+                "target_ref": None,
+                "proposed_change": change_reduce,
+                "reason_summary": reason_reduce,
+                "action_spec": None,
+                "acceptance_required": True,
+            })
+        elif int_count > 5:
             primary = BottleneckType.UNEXPECTED_MEETINGS
             summary = summary_meetings
             
@@ -416,5 +466,6 @@ class PlanExplanationService:
                 text=tc["text"],
                 priority=TaskPriority(tc["priority"]),
                 reason_summary=tc["reason_summary"],
+                estimated_duration_minutes=tc.get("estimated_duration_minutes"),
             )
             await self.suggestions_repo.create_task_candidate(tk)

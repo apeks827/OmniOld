@@ -93,6 +93,7 @@ async def _seed_review_with_candidates(async_client: AsyncClient) -> tuple[str, 
             priority=TaskPriority.HIGH,
             reason_summary="Нужен реалистичный следующий шаг",
             status=SuggestionStatus.PENDING,
+            estimated_duration_minutes=75,
         )
     )
     await repository.create_task_candidate(
@@ -164,6 +165,9 @@ async def test_list_task_candidates_by_review(async_client: AsyncClient):
     assert len(data) == 2
     assert {item["status"] for item in data} == {"pending", "dismissed"}
     assert all("materialized_task_id" in item for item in data)
+    assert all("estimated_duration_minutes" in item for item in data)
+    pending_candidate = next(item for item in data if item["status"] == "pending")
+    assert pending_candidate["estimated_duration_minutes"] == 75
 
 
 @pytest.mark.asyncio
@@ -181,6 +185,7 @@ async def test_list_task_candidates_by_review_filters_status(async_client: Async
     assert data[0]["status"] == "pending"
     assert data[0]["priority"] == "high"
     assert data[0]["materialized_task_id"] is None
+    assert data[0]["estimated_duration_minutes"] == 75
 
 
 @pytest.mark.asyncio
@@ -205,6 +210,7 @@ async def test_accepting_task_candidate_materializes_real_task(async_client: Asy
     assert task.title == "Подготовить облегчённую версию отчёта"
     assert task.description == "Нужен реалистичный следующий шаг"
     assert task.priority.value == "high"
+    assert task.estimated_duration_minutes == 75
 
     suggestions_repository = SuggestionsRepository(get_db().get_connection())
     candidate = await suggestions_repository.get_task_candidate_by_id(pending_candidate_id)

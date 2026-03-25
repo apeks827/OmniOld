@@ -139,6 +139,17 @@ async def test_run_migrations_creates_core_tables(test_settings) -> None:
         )
         result = await cursor.fetchone()
         assert result is not None
+
+        # Check 0012_task_duration migration columns exist
+        cursor = await conn.execute("PRAGMA table_info(tasks)")
+        columns = await cursor.fetchall()
+        column_names = {column[1] for column in columns}
+        assert "estimated_duration_minutes" in column_names
+
+        cursor = await conn.execute("PRAGMA table_info(task_candidates)")
+        columns = await cursor.fetchall()
+        column_names = {column[1] for column in columns}
+        assert "estimated_duration_minutes" in column_names
     finally:
         await conn.close()
 

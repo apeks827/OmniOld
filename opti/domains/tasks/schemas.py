@@ -36,6 +36,13 @@ class TaskBase(BaseModel):
         description="Task due date/time in ISO 8601 format",
         examples=["2024-12-31T23:59:59", "2025-06-15T10:30:00"]
     )
+    estimated_duration_minutes: Optional[int] = Field(
+        None,
+        ge=1,
+        le=1440,
+        description="Estimated task duration in minutes",
+        examples=[30, 60, 90, 120]
+    )
 
 
 class TaskCreate(TaskBase):
@@ -81,6 +88,13 @@ class TaskUpdate(BaseModel):
         None,
         description="Updated task due date/time in ISO 8601 format",
         examples=["2024-12-31T23:59:59", "2025-06-15T10:30:00"]
+    )
+    estimated_duration_minutes: Optional[int] = Field(
+        None,
+        ge=1,
+        le=1440,
+        description="Updated estimated task duration in minutes",
+        examples=[30, 60, 90, 120]
     )
     completed_at: Optional[datetime] = Field(
         None,
@@ -141,6 +155,7 @@ class TaskListResponse(BaseModel):
             "status": "pending",
             "priority": "medium",
             "due_date": "2024-12-31T23:59:59",
+            "estimated_duration_minutes": 90,
             "completed_at": None,
             "created_at": "2024-12-31T23:59:59",
             "updated_at": "2024-12-31T23:59:59"
@@ -161,3 +176,18 @@ class TaskListResponse(BaseModel):
         description="Requested page offset",
         examples=[0]
     )
+
+
+class TaskUpdatePayload(BaseModel):
+    """Internal compatibility alias placeholder."""
+    pass
+
+
+__all__ = [
+    "TaskBase",
+    "TaskCreate",
+    "TaskUpdate",
+    "TaskStatusUpdate",
+    "TaskResponse",
+    "TaskListResponse",
+]

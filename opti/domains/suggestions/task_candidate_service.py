@@ -71,6 +71,7 @@ class TaskCandidateService:
             title=candidate.text,
             description=candidate.reason_summary,
             priority=_PRIORITY_MAP[candidate.priority.value],
+            estimated_duration_minutes=candidate.estimated_duration_minutes,
         )
 
         await self.suggestions_repository.update_task_candidate_materialization(

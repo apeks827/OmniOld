@@ -116,6 +116,7 @@ class TaskCandidate(BaseModel):
     reason_summary: str
     status: SuggestionStatus = SuggestionStatus.PENDING
     materialized_task_id: Optional[str] = None
+    estimated_duration_minutes: Optional[int] = None
     created_at: datetime = Field(default_factory=datetime.now)
 
 

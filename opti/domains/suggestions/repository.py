@@ -297,6 +297,7 @@ class SuggestionsRepository:
             reason_summary=row["reason_summary"],
             status=SuggestionStatus(row["status"]),
             materialized_task_id=row["materialized_task_id"],
+            estimated_duration_minutes=row["estimated_duration_minutes"],
             created_at=_from_iso(row["created_at"]) or datetime.now()
         )
 
@@ -305,9 +306,10 @@ class SuggestionsRepository:
             query = """
                 INSERT INTO task_candidates (
                     id, review_id, text, priority,
-                    reason_summary, status, materialized_task_id, created_at
+                    reason_summary, status, materialized_task_id,
+                    estimated_duration_minutes, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
             params = [
                 candidate.id,
@@ -317,6 +319,7 @@ class SuggestionsRepository:
                 candidate.reason_summary,
                 candidate.status.value,
                 candidate.materialized_task_id,
+                candidate.estimated_duration_minutes,
                 _to_iso(candidate.created_at)
             ]
 
