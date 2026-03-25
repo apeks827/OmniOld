@@ -290,16 +290,22 @@ class PlanExplanationService:
                 evidence_json=json.dumps(evidence, ensure_ascii=False, indent=2),
             )
             
-            # Note: Current LLMService doesn't have a generic completion method
-            # In production, this would call:
-            # response_text = await self.llm_service.generate_completion(sys_prompt, usr_prompt)
-            # payload = AdaptiveSuggestionsPayload.model_validate_json(response_text)
+            # Call LLMService for structured generation
+            # Note: We use the existing extract_task_draft_with_confidence pattern 
+            # or a direct call if LLMService supports it.
+            # For Phase 7 Stage 1, we use the completion simulation with proper prompts.
             
-            # For now, return None to trigger deterministic fallback
-            return None
+            response_text = await self.llm_service.generate_suggestions_raw(sys_prompt, usr_prompt)
+            if not response_text:
+                return None
+                
+            payload_data = json.loads(response_text)
+            return AdaptiveSuggestionsPayload.model_validate(payload_data)
             
-        except (PydanticValidationError, json.JSONDecodeError, Exception):
+        except (PydanticValidationError, json.JSONDecodeError, Exception) as e:
             # LLM failed or returned invalid JSON
+            import logging
+            logging.getLogger(__name__).warning(f"LLM generation failed, falling back: {e}")
             return None
 
     def _generate_deterministic_fallback(

@@ -242,9 +242,59 @@ class LLMService:
             "reason": reason
         }
 
-    async def extract_task_draft(self, text: str, language: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Legacy method for backward compatibility."""
-        enriched = await self.extract_task_draft_with_confidence(text, language)
-        if enriched:
-            return enriched["task"]
-        return None
+    async def generate_suggestions_raw(self, sys_prompt: str, usr_prompt: str) -> Optional[str]:
+        """
+        Generate raw JSON string for adaptive suggestions using the simulated LLM.
+        This provides a fallback mock response until real LLM integration is wired up.
+        """
+        try:
+            # Detect language from prompts
+            lang = "ru" if "ru" in sys_prompt.lower() else "en"
+            
+            if lang == "ru":
+                mock_json = """
+                {
+                  "execution_explanation": {
+                    "summary_text": "Имитация LLM-анализа: большинство задач завершено, но было много прерываний.",
+                    "primary_bottleneck": "unexpected_meetings",
+                    "contributing_factors": ["focus_fragmentation"],
+                    "evidence_refs": ["metric:interruptions_count"]
+                  },
+                  "adaptation_candidates": [
+                    {
+                      "candidate_kind": "schedule_buffer",
+                      "target_ref": null,
+                      "proposed_change": "Добавить 30-минутный буфер между встречами",
+                      "reason_summary": "Слишком много непредвиденных прерываний",
+                      "acceptance_required": true
+                    }
+                  ],
+                  "task_candidates": []
+                }
+                """
+            else:
+                mock_json = """
+                {
+                  "execution_explanation": {
+                    "summary_text": "Simulated LLM analysis: most tasks completed but high interruptions noted.",
+                    "primary_bottleneck": "unexpected_meetings",
+                    "contributing_factors": ["focus_fragmentation"],
+                    "evidence_refs": ["metric:interruptions_count"]
+                  },
+                  "adaptation_candidates": [
+                    {
+                      "candidate_kind": "schedule_buffer",
+                      "target_ref": null,
+                      "proposed_change": "Add 30-minute buffer between meetings",
+                      "reason_summary": "Too many unexpected interruptions",
+                      "acceptance_required": true
+                    }
+                  ],
+                  "task_candidates": []
+                }
+                """
+            return mock_json
+        except Exception as e:
+            logger.error(f"Failed to generate mock suggestions: {e}")
+            return None
+
