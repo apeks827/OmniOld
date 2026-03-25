@@ -6,6 +6,10 @@
     </div>
 
     <!-- Stats Grid -->
+    <div class="mb-8">
+      <QuickTaskCapture />
+    </div>
+
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
       <div class="bg-white rounded-lg shadow-sm border p-6">
         <div class="flex items-center justify-between">
@@ -246,6 +250,7 @@ import { useRouter } from 'vue-router';
 import { useTasksStore } from '@/stores/tasks';
 import { useSuggestionsStore } from '@/stores/suggestions';
 import type { Task } from '@/types/task';
+import QuickTaskCapture from '@/components/inbox/QuickTaskCapture.vue';
 
 const router = useRouter();
 const tasksStore = useTasksStore();

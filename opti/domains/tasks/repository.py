@@ -37,7 +37,8 @@ class TaskRepository:
             due_date=_from_iso(row["due_date"]),
             completed_at=_from_iso(row["completed_at"]),
             created_at=_from_iso(row["created_at"]),
-            updated_at=_from_iso(row["updated_at"])
+            updated_at=_from_iso(row["updated_at"]),
+            inbox_item_id=row["inbox_item_id"]
         )
 
     async def list_tasks(
@@ -50,7 +51,7 @@ class TaskRepository:
         try:
             query = """
                 SELECT id, title, description, status, priority, due_date, 
-                       completed_at, created_at, updated_at
+                       completed_at, created_at, updated_at, inbox_item_id
                 FROM tasks
             """
             params = []
@@ -112,7 +113,8 @@ class TaskRepository:
         description: Optional[str] = None,
         status: TaskStatus = TaskStatus.PENDING,
         priority: TaskPriority = TaskPriority.MEDIUM,
-        due_date: Optional[datetime] = None
+        due_date: Optional[datetime] = None,
+        inbox_item_id: Optional[str] = None
     ) -> Task:
         """Create a new task."""
         try:
@@ -120,9 +122,9 @@ class TaskRepository:
             now = _to_iso(datetime.now())
             
             query = """
-                INSERT INTO tasks (id, title, description, status, priority, due_date, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id, title, description, status, priority, due_date, completed_at, created_at, updated_at
+                INSERT INTO tasks (id, title, description, status, priority, due_date, created_at, updated_at, inbox_item_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id, title, description, status, priority, due_date, completed_at, created_at, updated_at, inbox_item_id
             """
             params = [
                 task_id,
@@ -132,7 +134,8 @@ class TaskRepository:
                 priority.value,
                 _to_iso(due_date),
                 now,
-                now
+                now,
+                inbox_item_id
             ]
             
             cursor = await self.connection.execute(query, params)
@@ -157,6 +160,9 @@ class TaskRepository:
                     elif field in ["status", "priority"]:
                         updates.append(f"{field} = ?")
                         params.append(value.value)
+                    elif field == "inbox_item_id":
+                        updates.append(f"{field} = ?")
+                        params.append(value)
                     else:
                         updates.append(f"{field} = ?")
                         params.append(value)

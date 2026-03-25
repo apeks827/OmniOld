@@ -111,6 +111,11 @@ class TaskResponse(TaskBase):
         description="Task last update timestamp in ISO 8601 format",
         examples=["2024-12-31T23:59:59"]
     )
+    inbox_item_id: Optional[str] = Field(
+        None,
+        description="Reference to the inbox item that created this task (for audit trail)",
+        examples=["123e4567-e89b-12d3-a456-426614174000"]
+    )
 
     model_config = ConfigDict(from_attributes=True)
 

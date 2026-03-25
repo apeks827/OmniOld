@@ -10,6 +10,11 @@
 
     <!-- Page Content -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <!-- Quick Task Capture -->
+      <div class="mb-6">
+        <QuickTaskCapture />
+      </div>
+
       <div class="grid gap-6 lg:grid-cols-3">
         <!-- Left Column: Task List -->
         <div class="lg:col-span-2">
@@ -28,6 +33,7 @@
 <script setup lang="ts">
 import TaskList from '@/features/tasks/TaskList.vue';
 import TaskEditor from '@/features/tasks/TaskEditor.vue';
+import QuickTaskCapture from '@/components/inbox/QuickTaskCapture.vue';
 // TasksPage.vue - Composition only
 // Composes TaskList and TaskEditor components
 // No direct HTTP calls, no business logic

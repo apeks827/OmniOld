@@ -33,6 +33,7 @@ class Task:
     completed_at: Optional[datetime]
     created_at: datetime
     updated_at: datetime
+    inbox_item_id: Optional[str] = None
     
     def complete(self) -> None:
         """Mark task as completed."""
