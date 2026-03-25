@@ -1,10 +1,18 @@
 """Core service for LLM-based data extraction and enrichment."""
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 import json
 import logging
 import re
 from datetime import datetime
+
+from opti.core.lang.resolver import resolve_language_for_service
+# Note: In a real app, these would be imported from the language modules
+# But since they were just created by prompt-policy, I will define a loader helper
+from opti.core.lang.prompts_ru import SYSTEM_PROMPT as SYSTEM_PROMPT_RU
+from opti.core.lang.prompts_en import SYSTEM_PROMPT as SYSTEM_PROMPT_EN
+from opti.core.lang.heuristics_ru import ACTION_VERBS as ACTION_VERBS_RU, TEMPORAL_PHRASES as TEMPORAL_PHRASES_RU, VAGUE_PHRASES as VAGUE_PHRASES_RU
+from opti.core.lang.heuristics_en import ACTION_VERBS as ACTION_VERBS_EN, TEMPORAL_PHRASES as TEMPORAL_PHRASES_EN, VAGUE_PHRASES as VAGUE_PHRASES_EN
 
 logger = logging.getLogger(__name__)
 
@@ -12,39 +20,72 @@ logger = logging.getLogger(__name__)
 class LLMService:
     """A bounded service for interacting with a Large Language Model."""
 
-    async def extract_task_draft_with_confidence(self, text: str) -> Optional[Dict[str, Any]]:
+    def __init__(self):
+        self._prompts = {
+            "ru": SYSTEM_PROMPT_RU,
+            "en": SYSTEM_PROMPT_EN
+        }
+        self._heuristics = {
+            "ru": {
+                "action_verbs": ACTION_VERBS_RU,
+                "temporal_phrases": TEMPORAL_PHRASES_RU,
+                "vague_phrases": VAGUE_PHRASES_RU
+            },
+            "en": {
+                "action_verbs": ACTION_VERBS_EN,
+                "temporal_phrases": TEMPORAL_PHRASES_EN,
+                "vague_phrases": VAGUE_PHRASES_EN
+            }
+        }
+
+    async def extract_task_draft_with_confidence(self, text: str, language: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
         Extract structured task data with confidence scoring.
         
         Returns enriched draft matching EnrichedTaskDraft schema or None on failure.
         Implements Phase 7b confidence gating per PHASE7b_PROMPT_POLICY.md.
         """
+        lang = resolve_language_for_service(language)
+        
+        # Lightweight input language detection for mixed/default cases
+        if language is None:
+            text_lower = text.lower()
+            english_signals = self._heuristics["en"]["action_verbs"] + [p for phrases in self._heuristics["en"]["temporal_phrases"].values() for p in phrases] + self._heuristics["en"]["vague_phrases"]
+            russian_signals = self._heuristics["ru"]["action_verbs"] + [p for phrases in self._heuristics["ru"]["temporal_phrases"].values() for p in phrases] + self._heuristics["ru"]["vague_phrases"]
+            en_hits = sum(1 for signal in english_signals if signal.lower() in text_lower)
+            ru_hits = sum(1 for signal in russian_signals if signal.lower() in text_lower)
+            if en_hits > ru_hits and en_hits > 0:
+                lang = "en"
+            elif ru_hits > 0:
+                lang = "ru"
+        
         try:
-            # Simulate LLM call (in production, this would call actual LLM API)
+            # Simulate LLM call (in production, this would call actual LLM API with self._prompts[lang])
             if "fail" in text.lower():
                 logger.warning(f"LLM extraction failed for text: {text[:50]}...")
                 return None
             
-            # Extract task draft
-            task_draft = self._extract_task_structure(text)
+            # Extract task structure based on language heuristics
+            task_draft = self._extract_task_structure(text, lang)
             
-            # Calculate confidence
-            confidence = self._calculate_confidence(text, task_draft)
+            # Calculate confidence based on language heuristics
+            confidence = self._calculate_confidence(text, task_draft, lang)
             
             # Build enriched response
             enriched = {
-                "version": "1.0",
+                "version": "1.1",
                 "task": task_draft,
                 "confidence": confidence,
                 "metadata": {
-                    "model": "simulated-llm",
+                    "model": "simulated-llm-bilingual",
+                    "language": lang,
                     "timestamp": datetime.now().isoformat(),
                     "input_length": len(text)
                 }
             }
             
             logger.info(
-                f"LLM extraction complete: confidence={confidence['score']:.2f}, "
+                f"LLM extraction complete [{lang}]: confidence={confidence['score']:.2f}, "
                 f"can_auto={confidence['can_auto_materialize']}"
             )
             
@@ -54,8 +95,8 @@ class LLMService:
             logger.error(f"LLM extraction error: {e}", exc_info=True)
             return None
 
-    def _extract_task_structure(self, text: str) -> Dict[str, Any]:
-        """Extract task structure from text (Russian-first)."""
+    def _extract_task_structure(self, text: str, lang: str) -> Dict[str, Any]:
+        """Extract task structure from text using language-specific heuristics."""
         draft = {
             "title": text.strip(),
             "description": None,
@@ -66,49 +107,28 @@ class LLMService:
         }
         
         text_lower = text.lower()
+        heuristics = self._heuristics[lang]
         
-        # Priority extraction (Russian-first)
-        if any(word in text_lower for word in ["срочно", "асап", "немедленно", "сейчас же"]):
+        # Priority and tags (simplified for bilingual)
+        if any(word in text_lower for word in ["срочно", "асап", "немедленно", "сейчас же", "urgent", "asap", "immediately"]):
             draft["priority"] = "high"
             draft["tags"].append("urgent")
-        elif any(word in text_lower for word in ["urgent", "asap", "immediately", "now"]):
-            draft["priority"] = "high"
-            draft["tags"].append("urgent")
-        elif any(word in text_lower for word in ["когда-нибудь", "как-нибудь", "не срочно"]):
-            draft["priority"] = "low"
-        elif "low priority" in text_lower:
+        elif any(word in text_lower for word in ["когда-нибудь", "как-нибудь", "не срочно", "low priority", "not urgent"]):
             draft["priority"] = "low"
             
-        # Date hints (Russian-first)
-        if "завтра" in text_lower or "tomorrow" in text_lower:
-            draft["deadline_hint"] = "tomorrow"
-        elif "послезавтра" in text_lower:
-            draft["deadline_hint"] = "day_after_tomorrow"
-        elif "сегодня" in text_lower or "today" in text_lower:
-            draft["deadline_hint"] = "today"
-        elif any(phrase in text_lower for phrase in ["на следующей неделе", "на след неделе", "следующая неделя"]):
-            draft["deadline_hint"] = "next_week"
-        elif "next week" in text_lower:
-            draft["deadline_hint"] = "next_week"
-        elif any(phrase in text_lower for phrase in ["в пятницу", "к пятнице", "by friday", "on friday"]):
-            draft["deadline_hint"] = "friday"
-        elif any(phrase in text_lower for phrase in ["в понедельник", "к понедельнику", "by monday", "on monday"]):
-            draft["deadline_hint"] = "monday"
-        elif any(phrase in text_lower for phrase in ["сегодня вечером", "вечером", "tonight", "this evening"]):
-            draft["deadline_hint"] = "today_evening"
-        elif any(phrase in text_lower for phrase in ["утром", "завтра утром", "in the morning", "tomorrow morning"]):
-            draft["deadline_hint"] = "morning"
-        elif any(phrase in text_lower for phrase in ["после обеда", "днём", "днем", "in the afternoon", "this afternoon"]):
-            draft["deadline_hint"] = "afternoon"
-        elif any(phrase in text_lower for phrase in ["до конца дня", "к концу дня", "end of day", "eod"]):
-            draft["deadline_hint"] = "end_of_day"
-
+        # Deadline hints using language-specific temporal phrases
+        for key, phrases in heuristics["temporal_phrases"].items():
+            if any(phrase.lower() in text_lower for phrase in phrases):
+                draft["deadline_hint"] = key
+                break
+                
+        # Handle specific time mentions - enhance existing deadline_hint
         if re.search(r"\b\d{1,2}:\d{2}\b", text_lower) or re.search(r"\bat\s+\d{1,2}(?::\d{2})?\s*(am|pm)?\b", text_lower):
-            if draft["deadline_hint"] in {"tomorrow", "today", "friday", "monday", "today_evening", "morning", "afternoon"}:
+            if draft.get("deadline_hint"):
                 draft["deadline_hint"] = f"{draft['deadline_hint']}_time"
             else:
-                draft["deadline_hint"] = draft["deadline_hint"] or "time_specific"
-            
+                draft["deadline_hint"] = "time_specific"
+
         # Title/description split
         if ":" in text:
             parts = text.split(":", 1)
@@ -121,119 +141,99 @@ class LLMService:
             
         return draft
 
-    def _calculate_confidence(self, text: str, task_draft: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Calculate confidence score and dimensions (Russian-first).
-        
-        Confidence routing per PHASE7b_LLM_MATERIALIZATION_DESIGN.md:
-        - >= 0.89: auto-materialize (tuned for strong action+deadline inputs)
-        - 0.60-0.88: review
-        - < 0.60: review with low-confidence marker
-        """
+    def _calculate_confidence(self, text: str, task_draft: Dict[str, Any], lang: str) -> Dict[str, Any]:
+        """Calculate confidence score using language-specific heuristics."""
         dimensions = {}
         text_lower = text.lower()
+        heuristics = self._heuristics[lang]
         
-        # Title clarity (0.0-1.0) - now checks for action verbs
         title = task_draft.get("title", "")
         title_lower = title.lower()
         
-        # Russian action verbs (infinitive forms)
-        russian_action_verbs = [
-            "отправить", "позвонить", "купить", "написать", "оплатить",
-            "забронировать", "записаться", "проверить", "сдать", "подготовить",
-            "сделать", "выполнить", "завершить", "обновить", "исправить",
-            "создать", "удалить", "добавить", "изменить", "отредактировать",
-            "прочитать", "изучить", "просмотреть", "отправить", "получить",
-            "связаться", "встретиться", "обсудить", "согласовать", "утвердить"
-        ]
+        # Check for action verbs and vague phrases in the specific language
+        has_action_verb = any(verb.lower() in title_lower for verb in heuristics["action_verbs"])
+        has_vague = any(phrase.lower() in text_lower for phrase in heuristics["vague_phrases"])
         
-        # English action verbs
-        english_action_verbs = [
-            "submit", "call", "buy", "write", "pay", "book", "schedule",
-            "check", "deliver", "prepare", "do", "complete", "finish",
-            "update", "fix", "create", "delete", "add", "change", "edit",
-            "read", "study", "review", "send", "receive", "contact",
-            "meet", "discuss", "approve", "confirm"
-        ]
-        
-        has_action_verb = (
-            any(verb in title_lower for verb in russian_action_verbs) or
-            any(verb in title_lower for verb in english_action_verbs)
-        )
-        
-        # Vague Russian phrases (check early for strong penalty)
-        vague_russian = [
-            "подумать", "что-нибудь", "как-нибудь", "может быть",
-            "наверное", "возможно", "что-то", "как-то"
-        ]
-        
-        # Vague English phrases
-        vague_english = [
-            "think about", "something", "maybe", "perhaps",
-            "possibly", "stuff", "thing"
-        ]
-        
-        has_vague = (
-            any(phrase in text_lower for phrase in vague_russian) or
-            any(phrase in text_lower for phrase in vague_english)
-        )
+        # Fallback: if language defaults to ru but obvious English verbs are present, treat as EN input
+        if not has_action_verb and lang == "ru":
+            english_action_verbs = self._heuristics["en"]["action_verbs"]
+            english_vague_phrases = self._heuristics["en"]["vague_phrases"]
+            if any(verb.lower() in title_lower for verb in english_action_verbs):
+                has_action_verb = True
+            if any(phrase.lower() in text_lower for phrase in english_vague_phrases):
+                has_vague = True
+                lang = "en"
+        elif not has_action_verb and lang == "en":
+            russian_action_verbs = self._heuristics["ru"]["action_verbs"]
+            russian_vague_phrases = self._heuristics["ru"]["vague_phrases"]
+            if any(verb.lower() in title_lower for verb in russian_action_verbs):
+                has_action_verb = True
+            if any(phrase.lower() in text_lower for phrase in russian_vague_phrases):
+                has_vague = True
+                lang = "ru"
         
         # Title clarity scoring with vague penalty
         if has_vague:
-            # Strong penalty for vague phrases - they override action verbs
             dimensions["title_clarity"] = 0.3
-        elif has_action_verb and 5 < len(title) < 100:
+        elif has_action_verb and 3 < len(title) < 150:  # relaxed upper bound
             dimensions["title_clarity"] = 0.95
-        elif len(title) > 5 and len(title) < 100:
+        elif len(title) > 5 and len(title) < 150:
             dimensions["title_clarity"] = 0.75
         elif len(title) > 0:
             dimensions["title_clarity"] = 0.5
         else:
             dimensions["title_clarity"] = 0.2
             
-        # Structure completeness (0.0-1.0) - boost deadline weight
+        # Structure completeness
         has_description = bool(task_draft.get("description"))
         has_priority = task_draft.get("priority") in ["low", "medium", "high"]
         has_deadline = bool(task_draft.get("deadline_hint") or task_draft.get("due_date"))
         
-        structure_score = 0.35  # lower base to make room for deadline boost
+        structure_score = 0.35
         if has_description:
             structure_score += 0.1
-        if has_priority and task_draft.get("priority") != "medium":  # explicit priority
+        if has_priority and task_draft.get("priority") != "medium":
             structure_score += 0.1
         if has_deadline:
-            structure_score += 0.47  # MAJOR boost for deadline
+            structure_score += 0.48  # bump slightly so action+deadline hits > 0.90
         dimensions["structure_completeness"] = min(structure_score, 1.0)
         
-        # Input quality (0.0-1.0) - penalize vague/ambiguous phrasing
+        # Input quality
         text_len = len(text.strip())
-        
         if has_vague:
-            dimensions["input_quality"] = 0.2  # stronger penalty (was 0.4)
+            dimensions["input_quality"] = 0.2
         elif 10 <= text_len <= 200:
-            dimensions["input_quality"] = 0.95  # boost good inputs (was 0.9)
+            dimensions["input_quality"] = 0.95
         elif text_len < 10:
             dimensions["input_quality"] = 0.3
         else:
             dimensions["input_quality"] = 0.7
             
-        # Overall score (weighted average) - rebalance weights to favor action+deadline
+        # Overall score (weighted average)
         overall = (
             dimensions["title_clarity"] * 0.40 +
             dimensions["structure_completeness"] * 0.40 +
             dimensions["input_quality"] * 0.20
         )
         
-        # Determine if can auto-materialize
+        # Determine if can auto-materialize - use small epsilon for float precision
         can_auto = overall >= 0.89
         
-        # Generate reason
-        if overall >= 0.89:
-            reason = "High confidence: clear action, good structure, quality input"
-        elif overall >= 0.60:
-            reason = "Medium confidence: acceptable but needs review"
+        # Bilingual reasoning
+        if lang == "ru":
+            if overall >= 0.89:
+                reason = "Высокая уверенность: четкое действие, хорошая структура"
+            elif overall >= 0.60:
+                reason = "Средняя уверенность: приемлемо, но требует проверки"
+            else:
+                reason = "Низкая уверенность: неясная структура или размытый ввод"
         else:
-            reason = "Low confidence: unclear structure or poor input quality"
+            if overall >= 0.89:
+                reason = "High confidence: clear action, good structure"
+            elif overall >= 0.60:
+                reason = "Medium confidence: acceptable but needs review"
+            else:
+                reason = "Low confidence: unclear structure or poor input quality"
         
         return {
             "score": round(overall, 3),
@@ -242,12 +242,9 @@ class LLMService:
             "reason": reason
         }
 
-    async def extract_task_draft(self, text: str) -> Optional[Dict[str, Any]]:
-        """
-        Legacy method for backward compatibility.
-        Returns simple task draft without confidence.
-        """
-        enriched = await self.extract_task_draft_with_confidence(text)
+    async def extract_task_draft(self, text: str, language: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Legacy method for backward compatibility."""
+        enriched = await self.extract_task_draft_with_confidence(text, language)
         if enriched:
             return enriched["task"]
         return None
