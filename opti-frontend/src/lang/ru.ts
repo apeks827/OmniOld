@@ -170,6 +170,7 @@ export const ru = {
     previousDay: "Предыдущий день",
     nextDay: "Следующий день",
     dragToReschedule: "Перетащите для изменения времени",
+    dragBottomEdgeToResize: "Потяните нижний край, чтобы изменить длительность",
     rescheduleFailed: "Не удалось изменить время события",
     allDayEvents: "События на весь день",
     allDayNotDraggable: "События на весь день нельзя перетаскивать",

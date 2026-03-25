@@ -40,6 +40,7 @@
 
       <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600 space-y-1">
         <div>{{ t.calendar.dragToReschedule }}</div>
+        <div class="text-xs text-gray-500">{{ t.calendar.dragBottomEdgeToResize }}</div>
         <div class="text-xs text-gray-500">{{ t.calendar.allDayNotDraggable }}</div>
       </div>
     </div>
@@ -146,7 +147,9 @@
                   class="absolute rounded-lg border px-3 py-2 text-left shadow-sm transition-all"
                   :class="getCardClasses(layout)"
                   :style="getCardStyle(layout)"
-                  @mousedown="handleDragStart($event, layout)"
+                  @mousedown="handleCardMouseDown($event, layout)"
+                  @mousemove="handleCardMouseMove($event, layout)"
+                  @mouseleave="handleCardMouseLeave(layout)"
                 >
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
@@ -178,7 +181,7 @@ import { useLanguage } from '@/composables/useLanguage';
 import { useCalendarStore } from '@/stores/calendar';
 import type { ApiError } from '@/types/api';
 import type { CalendarSlot } from '@/types/calendar';
-import { findOverlappingRangeIds, getDragTarget } from './timelineDrag';
+import { findOverlappingRangeIds, getDragTarget, getResizeTarget } from './timelineDrag';
 
 interface TimelineLayout extends CalendarSlot {
   startMinutes: number;
@@ -223,6 +226,15 @@ const dragDurationMinutes = ref(0);
 const dragMoved = ref(false);
 const dragOutsideDay = ref(false);
 const overlappingSlotIds = ref<string[]>([]);
+
+const resizingSlotId = ref<string | null>(null);
+const resizePointerStartY = ref(0);
+const resizeOriginalEndMinutes = ref(0);
+const resizeCurrentEndMinutes = ref(0);
+const resizeMoved = ref(false);
+const resizeOutsideDay = ref(false);
+const hoverSlotId = ref<string | null>(null);
+const hoverIsResizeZone = ref(false);
 
 const hours = Array.from({ length: 24 }, (_, index) => index);
 
@@ -315,8 +327,11 @@ function layoutGroup(group: TimelineLayout[]) {
 
 function getCardClasses(layout: TimelineLayout) {
   const isDragging = draggingSlotId.value === layout.id;
+  const isResizing = resizingSlotId.value === layout.id;
   const isSelected = props.selectedSlotId === layout.id;
   const isOverlapping = overlappingSlotIds.value.includes(layout.id);
+  const isHovered = hoverSlotId.value === layout.id;
+  const showResizeCursor = isHovered && hoverIsResizeZone.value && !isDragging && !isResizing;
 
   return [
     isSelected ? 'border-blue-300 bg-blue-50 text-blue-900' : 'border-blue-200 bg-blue-100/80 text-blue-900 hover:bg-blue-100',
@@ -324,8 +339,14 @@ function getCardClasses(layout: TimelineLayout) {
       ? dragOutsideDay.value
         ? 'z-30 cursor-not-allowed shadow-lg opacity-95 border-red-300 bg-red-50 text-red-900'
         : 'z-30 cursor-grabbing shadow-lg opacity-95'
+      : isResizing
+      ? resizeOutsideDay.value
+        ? 'z-30 cursor-ns-resize shadow-lg opacity-95 border-red-300 bg-red-50 text-red-900'
+        : 'z-30 cursor-ns-resize shadow-lg opacity-95'
+      : showResizeCursor
+      ? 'cursor-ns-resize'
       : 'cursor-grab hover:shadow-md',
-    !isDragging && isOverlapping ? 'border-amber-300 bg-amber-50 text-amber-900' : ''
+    !isDragging && !isResizing && isOverlapping ? 'border-amber-300 bg-amber-50 text-amber-900' : ''
   ].join(' ');
 }
 
@@ -333,11 +354,15 @@ function getCardStyle(layout: TimelineLayout) {
   const widthPercent = 100 / layout.columnsCount;
   const leftPercent = layout.columnIndex * widthPercent;
   const isDragging = draggingSlotId.value === layout.id;
+  const isResizing = resizingSlotId.value === layout.id;
   const currentTop = isDragging ? dragCurrentStartMinutes.value * PX_PER_MINUTE : layout.top;
+  const currentHeight = isResizing
+    ? Math.max((resizeCurrentEndMinutes.value - layout.startMinutes) * PX_PER_MINUTE, 48)
+    : layout.height;
 
   return {
     top: `${currentTop}px`,
-    height: `${layout.height}px`,
+    height: `${currentHeight}px`,
     left: `calc(${leftPercent}% + 0.25rem)`,
     width: `calc(${widthPercent}% - 0.5rem)`
   };
@@ -388,11 +413,36 @@ function goToToday() {
   actionError.value = null;
 }
 
-function handleDragStart(event: MouseEvent, layout: TimelineLayout) {
+function handleCardMouseMove(event: MouseEvent, layout: TimelineLayout) {
+  if (draggingSlotId.value || resizingSlotId.value) {
+    return;
+  }
+
+  hoverSlotId.value = layout.id;
+  hoverIsResizeZone.value = isResizeHandleZone(event, event.currentTarget as HTMLElement);
+}
+
+function handleCardMouseLeave(layout: TimelineLayout) {
+  if (hoverSlotId.value === layout.id) {
+    hoverSlotId.value = null;
+    hoverIsResizeZone.value = false;
+  }
+}
+
+function handleCardMouseDown(event: MouseEvent, layout: TimelineLayout) {
   if (event.button !== 0 || calendarStore.isDragUpdating) {
     return;
   }
 
+  if (isResizeHandleZone(event, event.currentTarget as HTMLElement)) {
+    handleResizeStart(event, layout);
+    return;
+  }
+
+  handleDragStart(event, layout);
+}
+
+function handleDragStart(event: MouseEvent, layout: TimelineLayout) {
   draggingSlotId.value = layout.id;
   dragPointerStartY.value = event.clientY;
   dragOriginalStartMinutes.value = layout.startMinutes;
@@ -456,20 +506,20 @@ async function handleDragEnd() {
   cleanupDragListeners();
 
   if (!slotId) {
-    resetDragState();
+    resetInteractionState();
     return;
   }
 
   if (!dragMoved.value) {
     emit('select', slotId);
-    resetDragState();
+    resetInteractionState();
     return;
   }
 
   if (wasOutsideDay) {
     actionError.value = t.value.calendar.cannotDragOutsideDay;
     emit('select', slotId);
-    resetDragState();
+    resetInteractionState();
     return;
   }
 
@@ -478,7 +528,7 @@ async function handleDragEnd() {
 
   if (!currentLayout || nextStartMinutes === currentLayout.startMinutes) {
     emit('select', slotId);
-    resetDragState();
+    resetInteractionState();
     return;
   }
 
@@ -509,11 +559,124 @@ async function handleDragEnd() {
     dragOverlapWarning.value = overlappingSlotIds.value.length > 0 ? t.value.calendar.overlapWarning : null;
   }
 
-  resetDragState();
+  resetInteractionState();
 }
 
-function resetDragState() {
+function handleResizeStart(event: MouseEvent, layout: TimelineLayout) {
+  event.preventDefault();
+  event.stopPropagation();
+
+  resizingSlotId.value = layout.id;
+  resizePointerStartY.value = event.clientY;
+  resizeOriginalEndMinutes.value = layout.endMinutes;
+  resizeCurrentEndMinutes.value = layout.endMinutes;
+  resizeMoved.value = false;
+  resizeOutsideDay.value = false;
+  overlappingSlotIds.value = [];
+  dragOverlapWarning.value = null;
+  dragPreviewTop.value = layout.endMinutes * PX_PER_MINUTE;
+  dragPreviewLabel.value = formatPreviewTime(layout.endMinutes);
+  actionError.value = null;
+
+  document.body.style.userSelect = 'none';
+  document.body.style.cursor = 'ns-resize';
+
+  window.addEventListener('mousemove', handleResizeMove);
+  window.addEventListener('mouseup', handleResizeEnd);
+}
+
+function handleResizeMove(event: MouseEvent) {
+  const slotId = resizingSlotId.value;
+  if (!slotId) {
+    return;
+  }
+
+  const currentLayout = timedLayouts.value.find(slot => slot.id === slotId);
+  if (!currentLayout) {
+    return;
+  }
+
+  const deltaY = event.clientY - resizePointerStartY.value;
+  const rawEndMinutes = resizeOriginalEndMinutes.value + deltaY / PX_PER_MINUTE;
+  const target = getResizeTarget({
+    rawEndMinutes,
+    startMinutes: currentLayout.startMinutes,
+    snapMinutes: SNAP_MINUTES,
+    dayMinutes: DAY_MINUTES,
+    minDurationMinutes: SNAP_MINUTES
+  });
+
+  resizeCurrentEndMinutes.value = target.displayEndMinutes;
+  resizeOutsideDay.value = target.isOutsideDay;
+  dragPreviewTop.value = target.displayEndMinutes * PX_PER_MINUTE;
+  dragPreviewLabel.value = formatPreviewTime(target.displayEndMinutes);
+
+  overlappingSlotIds.value = findOverlappingRangeIds(
+    timedLayouts.value,
+    slotId,
+    currentLayout.startMinutes,
+    target.displayEndMinutes
+  );
+  dragOverlapWarning.value = overlappingSlotIds.value.length > 0 ? t.value.calendar.overlapWarning : null;
+
+  if (Math.abs(deltaY) > 3) {
+    resizeMoved.value = true;
+  }
+}
+
+async function handleResizeEnd() {
+  const slotId = resizingSlotId.value;
+  cleanupResizeListeners();
+
+  if (!slotId) {
+    resetInteractionState();
+    return;
+  }
+
+  if (!resizeMoved.value) {
+    emit('select', slotId);
+    resetInteractionState();
+    return;
+  }
+
+  const currentLayout = timedLayouts.value.find(slot => slot.id === slotId);
+  const nextEndMinutes = snapMinutes(Math.max(resizeCurrentEndMinutes.value, (currentLayout?.startMinutes ?? 0) + SNAP_MINUTES));
+
+  if (!currentLayout || nextEndMinutes === currentLayout.endMinutes) {
+    emit('select', slotId);
+    resetInteractionState();
+    return;
+  }
+
+  const nextEnd = setTimeOnDate(props.selectedDate, nextEndMinutes);
+  const previousSlot = calendarStore.applyOptimisticSlotUpdate(slotId, {
+    end_time: nextEnd.toISOString()
+  });
+
+  emit('select', slotId);
+
+  const updated = await calendarStore.updateSlot(
+    slotId,
+    {
+      end_time: nextEnd.toISOString()
+    },
+    'drag'
+  );
+
+  if (!updated && previousSlot) {
+    calendarStore.restoreSlot(previousSlot);
+    actionError.value = calendarStore.error?.message || t.value.calendar.rescheduleFailed;
+  } else {
+    actionError.value = null;
+    dragOverlapWarning.value = overlappingSlotIds.value.length > 0 ? t.value.calendar.overlapWarning : null;
+  }
+
+  resetInteractionState();
+}
+
+function resetInteractionState() {
   draggingSlotId.value = null;
+  resizingSlotId.value = null;
   dragPreviewTop.value = null;
   dragPreviewLabel.value = '';
   dragMoved.value = false;
@@ -521,7 +684,13 @@ function resetDragState() {
   dragOriginalStartMinutes.value = 0;
   dragDurationMinutes.value = 0;
   dragOutsideDay.value = false;
+  resizeMoved.value = false;
+  resizeCurrentEndMinutes.value = 0;
+  resizeOriginalEndMinutes.value = 0;
+  resizeOutsideDay.value = false;
   overlappingSlotIds.value = [];
+  hoverSlotId.value = null;
+  hoverIsResizeZone.value = false;
   document.body.style.userSelect = '';
   document.body.style.cursor = '';
 }
@@ -531,9 +700,15 @@ function cleanupDragListeners() {
   window.removeEventListener('mouseup', handleDragEnd);
 }
 
+function cleanupResizeListeners() {
+  window.removeEventListener('mousemove', handleResizeMove);
+  window.removeEventListener('mouseup', handleResizeEnd);
+}
+
 onBeforeUnmount(() => {
   cleanupDragListeners();
-  resetDragState();
+  cleanupResizeListeners();
+  resetInteractionState();
 });
 
 function toDateKey(value: string) {
@@ -551,6 +726,16 @@ function getMinutesSinceStartOfDay(value: string) {
 
 function clampMinutes(value: number, min = 0, max = DAY_MINUTES) {
   return Math.min(max, Math.max(min, value));
+}
+
+function isResizeHandleZone(event: MouseEvent, element: HTMLElement | null) {
+  if (!element) {
+    return false;
+  }
+
+  const rect = element.getBoundingClientRect();
+  const handleHeight = Math.min(12, Math.max(8, rect.height * 0.2));
+  return event.clientY >= rect.bottom - handleHeight;
 }
 
 function snapMinutes(value: number) {

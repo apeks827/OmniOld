@@ -11,9 +11,23 @@ interface DragTargetOptions {
   dayMinutes?: number;
 }
 
+interface ResizeTargetOptions {
+  rawEndMinutes: number;
+  startMinutes: number;
+  snapMinutes?: number;
+  dayMinutes?: number;
+  minDurationMinutes?: number;
+}
+
 export interface DragTargetResult {
   snappedStartMinutes: number;
   displayStartMinutes: number;
+  isOutsideDay: boolean;
+}
+
+export interface ResizeTargetResult {
+  snappedEndMinutes: number;
+  displayEndMinutes: number;
   isOutsideDay: boolean;
 }
 
@@ -30,6 +44,24 @@ export function getDragTarget({
   return {
     snappedStartMinutes,
     displayStartMinutes: clamp(snappedStartMinutes, 0, maxStartMinutes),
+    isOutsideDay
+  };
+}
+
+export function getResizeTarget({
+  rawEndMinutes,
+  startMinutes,
+  snapMinutes = 15,
+  dayMinutes = 24 * 60,
+  minDurationMinutes = 15
+}: ResizeTargetOptions): ResizeTargetResult {
+  const snappedEndMinutes = Math.round(rawEndMinutes / snapMinutes) * snapMinutes;
+  const minEndMinutes = startMinutes + minDurationMinutes;
+  const isOutsideDay = snappedEndMinutes > dayMinutes;
+
+  return {
+    snappedEndMinutes,
+    displayEndMinutes: clamp(snappedEndMinutes, minEndMinutes, dayMinutes),
     isOutsideDay
   };
 }

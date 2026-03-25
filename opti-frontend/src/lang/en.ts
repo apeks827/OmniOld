@@ -172,6 +172,7 @@ export const en: Translations = {
     previousDay: "Previous day",
     nextDay: "Next day",
     dragToReschedule: "Drag to reschedule",
+    dragBottomEdgeToResize: "Drag the bottom edge to resize duration",
     rescheduleFailed: "Failed to reschedule event",
     allDayEvents: "All-day events",
     allDayNotDraggable: "All-day events can't be dragged",
