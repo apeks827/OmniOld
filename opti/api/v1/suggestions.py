@@ -1,214 +1,195 @@
-"""Suggestions API router (HTTP only)."""
+"""API router for adaptive suggestions (Phase 7)."""
 
+from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Response, status, HTTPException
-
-from opti.api.deps import get_suggestion_service
-from opti.domains.suggestions.models import Suggestion, SuggestionType, SuggestionStatus, SuggestionPriority
-from opti.domains.suggestions.schemas import SuggestionCreate, SuggestionListResponse, SuggestionResponse, SuggestionUpdate
-from opti.domains.suggestions.service import SuggestionService
+from opti.core.db import get_db_connection
+from opti.domains.suggestions.service import PlanExplanationService
+from opti.domains.suggestions.repository import SuggestionsRepository
+from opti.domains.tasks.repository import TaskRepository
+from opti.domains.calendar.repository import CalendarRepository
+from opti.core.llm_service import LLMService
 
 router = APIRouter(prefix="/suggestions", tags=["suggestions"])
 
 
-def _to_suggestion_response(suggestion: Suggestion) -> SuggestionResponse:
-    return SuggestionResponse(
-        id=suggestion.id,
-        type=suggestion.type,
-        title=suggestion.title,
-        description=suggestion.description,
-        priority=suggestion.priority,
-        source_data=suggestion.source_data,
-        status=suggestion.status,
-        created_at=suggestion.created_at,
-        updated_at=suggestion.updated_at,
-    )
-
-
-@router.get(
-    "", 
-    response_model=SuggestionListResponse,
-    summary="List suggestions",
-    description="Retrieve a paginated list of suggestions with optional filtering by status and type.",
-    responses={
-        200: {"description": "Successful suggestion list response"},
-        422: {"description": "Invalid query parameters"}
-    }
-)
-async def list_suggestions(
-    status: Optional[SuggestionStatus] = Query(
-        None, 
-        description="Filter suggestions by status",
-        examples=["pending", "accepted", "rejected"]
-    ),
-    type: Optional[SuggestionType] = Query(
-        None, 
-        description="Filter suggestions by type",
-        examples=["task", "calendar_slot"]
-    ),
-    limit: int = Query(default=100, ge=1, le=1000, description="Page size limit (1-1000)"),
-    offset: int = Query(default=0, ge=0, description="Page offset (0-based)"),
-    service: SuggestionService = Depends(get_suggestion_service),
-) -> SuggestionListResponse:
-    """Get paginated list of suggestions."""
-    suggestions, total = await service.get_suggestions(
-        status=status, type=type, limit=limit, offset=offset
-    )
-    return SuggestionListResponse(
-        suggestions=[_to_suggestion_response(suggestion) for suggestion in suggestions],
-        total=total,
-        limit=limit,
-        offset=offset,
-    )
-
-
-@router.post(
-    "", 
-    response_model=SuggestionResponse, 
-    status_code=status.HTTP_201_CREATED,
-    summary="Create suggestion",
-    description="Create a new suggestion with the provided details.",
-    responses={
-        201: {"description": "Suggestion created successfully"},
-        422: {"description": "Invalid suggestion data"}
-    }
-)
-async def create_suggestion(
-    payload: SuggestionCreate,
-    service: SuggestionService = Depends(get_suggestion_service),
-) -> SuggestionResponse:
-    """Create a new suggestion."""
-    suggestion = await service.create_suggestion(
-        type=payload.type,
-        title=payload.title,
-        description=payload.description,
-        priority=payload.priority,
-        source_data=payload.source_data,
-        status=payload.status,
-    )
-    return _to_suggestion_response(suggestion)
-
-
-@router.get(
-    "/{suggestion_id}", 
-    response_model=SuggestionResponse,
-    summary="Get suggestion",
-    description="Retrieve a specific suggestion by ID.",
-    responses={
-        200: {"description": "Suggestion found"},
-        404: {"description": "Suggestion not found"}
-    }
-)
-async def get_suggestion(
-    suggestion_id: str,
-    service: SuggestionService = Depends(get_suggestion_service),
-) -> SuggestionResponse:
-    """Get suggestion by ID."""
+@router.post("/daily-review/{date}")
+async def generate_daily_review(
+    date: str,
+    language: Optional[str] = "ru",
+    db=Depends(get_db_connection)
+):
+    """
+    Generate adaptive suggestions for a specific date.
+    
+    Args:
+        date: Date in YYYY-MM-DD format
+        language: User language preference (ru or en)
+        
+    Returns:
+        AdaptiveSuggestionsPayload with explanation and candidates
+    """
     try:
-        suggestion = await service.get_suggestion(suggestion_id)
-        return _to_suggestion_response(suggestion)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-
-
-@router.patch(
-    "/{suggestion_id}", 
-    response_model=SuggestionResponse,
-    summary="Update suggestion",
-    description="Update specific fields of a suggestion.",
-    responses={
-        200: {"description": "Suggestion updated successfully"},
-        404: {"description": "Suggestion not found"},
-        422: {"description": "Invalid update data"}
-    }
-)
-async def update_suggestion(
-    suggestion_id: str,
-    payload: SuggestionUpdate,
-    service: SuggestionService = Depends(get_suggestion_service),
-) -> SuggestionResponse:
-    """Update suggestion fields."""
-    try:
-        suggestion = await service.update_suggestion(
-            suggestion_id=suggestion_id,
-            title=payload.title,
-            description=payload.description,
-            priority=payload.priority,
-            status=payload.status,
+        # Initialize repositories
+        suggestions_repo = SuggestionsRepository(db)
+        task_repo = TaskRepository(db)
+        calendar_repo = CalendarRepository(db)
+        llm_service = LLMService()
+        
+        # Initialize service
+        service = PlanExplanationService(
+            suggestions_repo=suggestions_repo,
+            task_repo=task_repo,
+            calendar_repo=calendar_repo,
+            llm_service=llm_service
         )
-        return _to_suggestion_response(suggestion)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        
+        # Generate suggestions
+        payload = await service.generate_for_review(date, language)
+        
+        return {
+            "execution_explanation": {
+                "summary_text": payload.execution_explanation.summary_text,
+                "primary_bottleneck": payload.execution_explanation.primary_bottleneck.value,
+                "contributing_factors": [f.value for f in payload.execution_explanation.contributing_factors],
+                "evidence_refs": payload.execution_explanation.evidence_refs
+            },
+            "adaptation_candidates": payload.adaptation_candidates,
+            "task_candidates": payload.task_candidates
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate suggestions: {str(e)}")
 
 
-@router.post(
-    "/{suggestion_id}/accept", 
-    response_model=SuggestionResponse,
-    summary="Accept suggestion",
-    description="Mark a suggestion as accepted.",
-    responses={
-        200: {"description": "Suggestion accepted successfully"},
-        400: {"description": "Suggestion cannot be accepted"},
-        404: {"description": "Suggestion not found"}
-    }
-)
-async def accept_suggestion(
-    suggestion_id: str,
-    service: SuggestionService = Depends(get_suggestion_service),
-) -> SuggestionResponse:
-    """Accept suggestion."""
+@router.get("/daily-review/{date}")
+async def get_daily_review(
+    date: str,
+    db=Depends(get_db_connection)
+):
+    """
+    Retrieve existing daily review for a specific date.
+    
+    Args:
+        date: Date in YYYY-MM-DD format
+        
+    Returns:
+        DailyReview with associated candidates or 404 if not found
+    """
     try:
-        suggestion = await service.accept_suggestion(suggestion_id)
-        return _to_suggestion_response(suggestion)
-    except ValueError as e:
-        if "not found" in str(e).lower():
-            raise HTTPException(status_code=404, detail=str(e))
-        raise HTTPException(status_code=400, detail=str(e))
+        suggestions_repo = SuggestionsRepository(db)
+        
+        # Get review
+        review = await suggestions_repo.get_daily_review_by_date(date)
+        if not review:
+            raise HTTPException(status_code=404, detail="Daily review not found")
+        
+        # Get candidates
+        adaptation_candidates = await suggestions_repo.list_adaptation_candidates(review.id)
+        task_candidates = await suggestions_repo.list_task_candidates(review.id)
+        
+        return {
+            "review": {
+                "id": review.id,
+                "date": review.date,
+                "summary_text": review.summary_text,
+                "primary_bottleneck": review.primary_bottleneck.value,
+                "contributing_factors": [f.value for f in review.contributing_factors],
+                "evidence_refs": review.evidence_refs,
+                "created_at": review.created_at.isoformat()
+            },
+            "adaptation_candidates": [
+                {
+                    "id": c.id,
+                    "candidate_kind": c.candidate_kind.value,
+                    "target_ref": c.target_ref,
+                    "proposed_change": c.proposed_change,
+                    "reason_summary": c.reason_summary,
+                    "status": c.status.value,
+                    "created_at": c.created_at.isoformat()
+                }
+                for c in adaptation_candidates
+            ],
+            "task_candidates": [
+                {
+                    "id": tc.id,
+                    "text": tc.text,
+                    "priority": tc.priority.value,
+                    "reason_summary": tc.reason_summary,
+                    "status": tc.status.value,
+                    "created_at": tc.created_at.isoformat()
+                }
+                for tc in task_candidates
+            ]
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve review: {str(e)}")
 
 
-@router.post(
-    "/{suggestion_id}/reject", 
-    response_model=SuggestionResponse,
-    summary="Reject suggestion",
-    description="Mark a suggestion as rejected.",
-    responses={
-        200: {"description": "Suggestion rejected successfully"},
-        400: {"description": "Suggestion cannot be rejected"},
-        404: {"description": "Suggestion not found"}
-    }
-)
-async def reject_suggestion(
-    suggestion_id: str,
-    service: SuggestionService = Depends(get_suggestion_service),
-) -> SuggestionResponse:
-    """Reject suggestion."""
+@router.patch("/adaptation-candidates/{candidate_id}/status")
+async def update_adaptation_status(
+    candidate_id: str,
+    status: str,
+    db=Depends(get_db_connection)
+):
+    """
+    Update the status of an adaptation candidate.
+    
+    Args:
+        candidate_id: Candidate UUID
+        status: New status (pending, accepted, dismissed)
+        
+    Returns:
+        Success message
+    """
     try:
-        suggestion = await service.reject_suggestion(suggestion_id)
-        return _to_suggestion_response(suggestion)
-    except ValueError as e:
-        if "not found" in str(e).lower():
-            raise HTTPException(status_code=404, detail=str(e))
-        raise HTTPException(status_code=400, detail=str(e))
+        from opti.domains.suggestions.models import SuggestionStatus
+        
+        suggestions_repo = SuggestionsRepository(db)
+        await suggestions_repo.update_adaptation_status(
+            candidate_id, 
+            SuggestionStatus(status)
+        )
+        
+        return {"message": "Status updated successfully"}
+        
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid status value")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update status: {str(e)}")
 
 
-@router.delete(
-    "/{suggestion_id}", 
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete suggestion",
-    description="Permanently delete a suggestion by ID.",
-    responses={
-        204: {"description": "Suggestion deleted successfully"},
-        404: {"description": "Suggestion not found"}
-    }
-)
-async def delete_suggestion(
-    suggestion_id: str,
-    service: SuggestionService = Depends(get_suggestion_service),
-) -> Response:
-    """Delete suggestion by ID."""
+@router.patch("/task-candidates/{candidate_id}/status")
+async def update_task_candidate_status(
+    candidate_id: str,
+    status: str,
+    db=Depends(get_db_connection)
+):
+    """
+    Update the status of a task candidate.
+    
+    Args:
+        candidate_id: Candidate UUID
+        status: New status (pending, accepted, dismissed)
+        
+    Returns:
+        Success message
+    """
     try:
-        await service.delete_suggestion(suggestion_id)
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        from opti.domains.suggestions.models import SuggestionStatus
+        
+        suggestions_repo = SuggestionsRepository(db)
+        await suggestions_repo.update_task_candidate_status(
+            candidate_id, 
+            SuggestionStatus(status)
+        )
+        
+        return {"message": "Status updated successfully"}
+        
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid status value")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update status: {str(e)}")

@@ -12,8 +12,8 @@ from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.calendar.service import CalendarService
 from opti.domains.settings.repository import SettingsRepository
 from opti.domains.settings.service import SettingsService
-from opti.domains.suggestions.repository import SuggestionRepository
-from opti.domains.suggestions.service import SuggestionService
+from opti.domains.suggestions.repository import SuggestionsRepository
+from opti.domains.suggestions.service import PlanExplanationService
 from opti.domains.inbox.repository import InboxRepository
 from opti.domains.inbox.service import InboxService
 from opti.domains.explanation.repository import ExplanationRepository
@@ -70,18 +70,19 @@ async def get_settings_service(
 
 async def get_suggestion_repository(
     connection: aiosqlite.Connection = Depends(get_db_connection)
-) -> SuggestionRepository:
+) -> SuggestionsRepository:
     """Get suggestion repository instance."""
-    return SuggestionRepository(connection)
+    return SuggestionsRepository(connection)
 
 
 async def get_suggestion_service(
-    repository: SuggestionRepository = Depends(get_suggestion_repository),
-    task_service: TaskService = Depends(get_task_service),
-    calendar_service: CalendarService = Depends(get_calendar_service),
-) -> SuggestionService:
-    """Get suggestion service instance."""
-    return SuggestionService(repository, task_service, calendar_service)
+    repository: SuggestionsRepository = Depends(get_suggestion_repository),
+    task_repo: TaskRepository = Depends(get_task_repository),
+    calendar_repo: CalendarRepository = Depends(get_calendar_repository),
+    llm_service: LLMService = Depends(get_llm_service),
+) -> PlanExplanationService:
+    """Get suggestion service instance (PlanExplanationService)."""
+    return PlanExplanationService(repository, task_repo, calendar_repo, llm_service)
 
 
 async def get_inbox_repository(

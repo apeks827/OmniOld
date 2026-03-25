@@ -1,55 +1,75 @@
-"""Suggestion domain models."""
+"""Adaptive suggestions domain models (Phase 7)."""
 
-from dataclasses import dataclass
+from __future__ import annotations
+
 from datetime import datetime
-from typing import Optional, Dict, Any
 from enum import Enum
+from typing import List, Optional
+
+from pydantic import BaseModel, Field
 
 
-class SuggestionType(str, Enum):
-    TASK = "task"
-    CALENDAR_SLOT = "calendar_slot"
-    PRIORITY_RECOMMENDATION = "priority_recommendation"
-    DEADLINE_REMINDER = "deadline_reminder"
+class BottleneckType(str, Enum):
+    """Allowed bottleneck taxonomy."""
+    CAPACITY_MISMATCH = "capacity_mismatch"
+    FOCUS_FRAGMENTATION = "focus_fragmentation"
+    UNEXPECTED_MEETINGS = "unexpected_meetings"
+    LOW_ENERGY_AFTERNOON = "low_energy_afternoon"
+    OVERESTIMATION = "overestimation"
+
+
+class CandidateKind(str, Enum):
+    """Allowed adaptation candidate taxonomy."""
+    REDUCE_SCOPE = "reduce_scope"
+    SCHEDULE_BUFFER = "schedule_buffer"
+    INCREASE_ENERGY = "increase_energy"
+    DELEGATE_TASK = "delegate_task"
+    CREATE_MIN_VIABLE_VERSION = "create_min_viable_version"
 
 
 class SuggestionStatus(str, Enum):
+    """Lifecycle status for suggestions and candidates."""
     PENDING = "pending"
     ACCEPTED = "accepted"
-    REJECTED = "rejected"
+    DISMISSED = "dismissed"
 
 
-class SuggestionPriority(str, Enum):
+class TaskPriority(str, Enum):
+    """Simple task priority."""
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
-    URGENT = "urgent"
 
 
-@dataclass
-class Suggestion:
-    """Suggestion domain model."""
-    
+class DailyReview(BaseModel):
+    """Foundation for a daily review row."""
     id: str
-    type: SuggestionType
-    title: str
-    description: Optional[str]
-    priority: SuggestionPriority
-    source_data: Optional[Dict[str, Any]]
-    status: SuggestionStatus
-    created_at: datetime
-    updated_at: datetime
-    
-    def accept(self) -> None:
-        """Mark suggestion as accepted."""
-        self.status = SuggestionStatus.ACCEPTED
-        self.updated_at = datetime.now()
-    
-    def reject(self) -> None:
-        """Mark suggestion as rejected."""
-        self.status = SuggestionStatus.REJECTED
-        self.updated_at = datetime.now()
-    
-    def is_actionable(self) -> bool:
-        """Check if suggestion can be acted upon."""
-        return self.status == SuggestionStatus.PENDING
+    date: str  # YYYY-MM-DD
+    summary_text: str
+    primary_bottleneck: BottleneckType
+    contributing_factors: List[BottleneckType] = Field(default_factory=list)
+    evidence_refs: List[str] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=datetime.now)
+
+
+class AdaptationCandidate(BaseModel):
+    """A proposed adaptation for the plan or style."""
+    id: str
+    review_id: str
+    candidate_kind: CandidateKind
+    target_ref: Optional[str] = None
+    proposed_change: str
+    reason_summary: str
+    status: SuggestionStatus = SuggestionStatus.PENDING
+    created_at: datetime = Field(default_factory=datetime.now)
+
+
+class TaskCandidate(BaseModel):
+    """A proposed new task discovered during review."""
+    id: str
+    review_id: str
+    text: str
+    priority: TaskPriority = TaskPriority.MEDIUM
+    reason_summary: str
+    status: SuggestionStatus = SuggestionStatus.PENDING
+    created_at: datetime = Field(default_factory=datetime.now)
