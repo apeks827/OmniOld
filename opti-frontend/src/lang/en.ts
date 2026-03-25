@@ -173,7 +173,10 @@ export const en: Translations = {
     nextDay: "Next day",
     dragToReschedule: "Drag to reschedule",
     rescheduleFailed: "Failed to reschedule event",
-    allDayEvents: "All-day events"
+    allDayEvents: "All-day events",
+    allDayNotDraggable: "All-day events can't be dragged",
+    cannotDragOutsideDay: "Can't move event outside the current day",
+    overlapWarning: "Warning: event overlaps another one"
   },
   suggestions: {
     title: "Adaptive Suggestions",

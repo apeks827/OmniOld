@@ -38,14 +38,21 @@
         </div>
       </div>
 
-      <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
-        {{ t.calendar.dragToReschedule }}
+      <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600 space-y-1">
+        <div>{{ t.calendar.dragToReschedule }}</div>
+        <div class="text-xs text-gray-500">{{ t.calendar.allDayNotDraggable }}</div>
       </div>
     </div>
 
     <div v-if="actionError" class="px-6 pt-4">
       <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
         {{ actionError }}
+      </div>
+    </div>
+
+    <div v-if="dragOverlapWarning" class="px-6 pt-4">
+      <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        {{ dragOverlapWarning }}
       </div>
     </div>
 
@@ -77,10 +84,11 @@
             v-for="slot in allDaySlots"
             :key="slot.id"
             type="button"
-            class="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm transition-colors"
+            class="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm transition-colors cursor-pointer"
             :class="slot.id === selectedSlotId
               ? 'border-blue-300 bg-blue-50 text-blue-700'
               : 'border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100'"
+            :title="t.calendar.allDayNotDraggable"
             @click="$emit('select', slot.id)"
           >
             <span class="truncate max-w-[16rem]">{{ slot.title }}</span>
@@ -136,7 +144,7 @@
                   :key="layout.id"
                   type="button"
                   class="absolute rounded-lg border px-3 py-2 text-left shadow-sm transition-all"
-                  :class="getCardClasses(layout.id)"
+                  :class="getCardClasses(layout)"
                   :style="getCardStyle(layout)"
                   @mousedown="handleDragStart($event, layout)"
                 >
@@ -170,6 +178,7 @@ import { useLanguage } from '@/composables/useLanguage';
 import { useCalendarStore } from '@/stores/calendar';
 import type { ApiError } from '@/types/api';
 import type { CalendarSlot } from '@/types/calendar';
+import { findOverlappingRangeIds, getDragTarget } from './timelineDrag';
 
 interface TimelineLayout extends CalendarSlot {
   startMinutes: number;
@@ -203,6 +212,7 @@ const calendarStore = useCalendarStore();
 const { t, currentLanguage } = useLanguage();
 
 const actionError = ref<string | null>(null);
+const dragOverlapWarning = ref<string | null>(null);
 const draggingSlotId = ref<string | null>(null);
 const dragPreviewTop = ref<number | null>(null);
 const dragPreviewLabel = ref('');
@@ -211,6 +221,8 @@ const dragOriginalStartMinutes = ref(0);
 const dragCurrentStartMinutes = ref(0);
 const dragDurationMinutes = ref(0);
 const dragMoved = ref(false);
+const dragOutsideDay = ref(false);
+const overlappingSlotIds = ref<string[]>([]);
 
 const hours = Array.from({ length: 24 }, (_, index) => index);
 
@@ -301,13 +313,19 @@ function layoutGroup(group: TimelineLayout[]) {
   }));
 }
 
-function getCardClasses(slotId: string) {
-  const isDragging = draggingSlotId.value === slotId;
-  const isSelected = props.selectedSlotId === slotId;
+function getCardClasses(layout: TimelineLayout) {
+  const isDragging = draggingSlotId.value === layout.id;
+  const isSelected = props.selectedSlotId === layout.id;
+  const isOverlapping = overlappingSlotIds.value.includes(layout.id);
 
   return [
     isSelected ? 'border-blue-300 bg-blue-50 text-blue-900' : 'border-blue-200 bg-blue-100/80 text-blue-900 hover:bg-blue-100',
-    isDragging ? 'z-30 cursor-grabbing shadow-lg opacity-95' : 'cursor-grab hover:shadow-md'
+    isDragging
+      ? dragOutsideDay.value
+        ? 'z-30 cursor-not-allowed shadow-lg opacity-95 border-red-300 bg-red-50 text-red-900'
+        : 'z-30 cursor-grabbing shadow-lg opacity-95'
+      : 'cursor-grab hover:shadow-md',
+    !isDragging && isOverlapping ? 'border-amber-300 bg-amber-50 text-amber-900' : ''
   ].join(' ');
 }
 
@@ -381,6 +399,9 @@ function handleDragStart(event: MouseEvent, layout: TimelineLayout) {
   dragCurrentStartMinutes.value = layout.startMinutes;
   dragDurationMinutes.value = layout.durationMinutes;
   dragMoved.value = false;
+  dragOutsideDay.value = false;
+  overlappingSlotIds.value = [];
+  dragOverlapWarning.value = null;
   dragPreviewTop.value = layout.top;
   dragPreviewLabel.value = formatPreviewTime(layout.startMinutes);
   actionError.value = null;
@@ -399,13 +420,30 @@ function handleDragMove(event: MouseEvent) {
 
   const deltaY = event.clientY - dragPointerStartY.value;
   const rawMinutes = dragOriginalStartMinutes.value + deltaY / PX_PER_MINUTE;
-  const maxStart = DAY_MINUTES - dragDurationMinutes.value;
-  const clampedMinutes = clampMinutes(rawMinutes, 0, maxStart);
-  const snappedMinutes = snapMinutes(clampedMinutes);
+  const target = getDragTarget({
+    rawStartMinutes: rawMinutes,
+    durationMinutes: dragDurationMinutes.value,
+    snapMinutes: SNAP_MINUTES,
+    dayMinutes: DAY_MINUTES
+  });
 
-  dragCurrentStartMinutes.value = clampedMinutes;
-  dragPreviewTop.value = snappedMinutes * PX_PER_MINUTE;
-  dragPreviewLabel.value = formatPreviewTime(snappedMinutes);
+  dragCurrentStartMinutes.value = target.displayStartMinutes;
+  dragOutsideDay.value = target.isOutsideDay;
+  dragPreviewTop.value = target.displayStartMinutes * PX_PER_MINUTE;
+  dragPreviewLabel.value = formatPreviewTime(target.displayStartMinutes);
+
+  if (target.isOutsideDay) {
+    overlappingSlotIds.value = [];
+    dragOverlapWarning.value = null;
+  } else {
+    overlappingSlotIds.value = findOverlappingRangeIds(
+      timedLayouts.value,
+      draggingSlotId.value,
+      target.snappedStartMinutes,
+      target.snappedStartMinutes + dragDurationMinutes.value
+    );
+    dragOverlapWarning.value = overlappingSlotIds.value.length > 0 ? t.value.calendar.overlapWarning : null;
+  }
 
   if (Math.abs(deltaY) > 3) {
     dragMoved.value = true;
@@ -414,6 +452,7 @@ function handleDragMove(event: MouseEvent) {
 
 async function handleDragEnd() {
   const slotId = draggingSlotId.value;
+  const wasOutsideDay = dragOutsideDay.value;
   cleanupDragListeners();
 
   if (!slotId) {
@@ -422,6 +461,13 @@ async function handleDragEnd() {
   }
 
   if (!dragMoved.value) {
+    emit('select', slotId);
+    resetDragState();
+    return;
+  }
+
+  if (wasOutsideDay) {
+    actionError.value = t.value.calendar.cannotDragOutsideDay;
     emit('select', slotId);
     resetDragState();
     return;
@@ -460,6 +506,7 @@ async function handleDragEnd() {
     actionError.value = calendarStore.error?.message || t.value.calendar.rescheduleFailed;
   } else {
     actionError.value = null;
+    dragOverlapWarning.value = overlappingSlotIds.value.length > 0 ? t.value.calendar.overlapWarning : null;
   }
 
   resetDragState();
@@ -473,6 +520,8 @@ function resetDragState() {
   dragCurrentStartMinutes.value = 0;
   dragOriginalStartMinutes.value = 0;
   dragDurationMinutes.value = 0;
+  dragOutsideDay.value = false;
+  overlappingSlotIds.value = [];
   document.body.style.userSelect = '';
   document.body.style.cursor = '';
 }

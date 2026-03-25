@@ -171,7 +171,10 @@ export const ru = {
     nextDay: "Следующий день",
     dragToReschedule: "Перетащите для изменения времени",
     rescheduleFailed: "Не удалось изменить время события",
-    allDayEvents: "События на весь день"
+    allDayEvents: "События на весь день",
+    allDayNotDraggable: "События на весь день нельзя перетаскивать",
+    cannotDragOutsideDay: "Нельзя переместить событие за пределы текущего дня",
+    overlapWarning: "Внимание: событие пересекается с другим"
   },
   suggestions: {
     title: "Адаптивные рекомендации",
