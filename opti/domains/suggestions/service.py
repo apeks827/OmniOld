@@ -14,7 +14,9 @@ from opti.domains.suggestions.models import (
     BottleneckType,
     CandidateKind,
     SuggestionStatus,
-    TaskPriority
+    TaskPriority,
+    AdaptationActionSpec,
+    AdaptationActionType,
 )
 from opti.domains.suggestions.repository import SuggestionsRepository
 from opti.domains.tasks.repository import TaskRepository
@@ -147,7 +149,7 @@ class PlanExplanationService:
         
         # 3. Fallback to deterministic if LLM failed
         if not payload:
-            payload = self._generate_deterministic_fallback(metrics, user_language)
+            payload = self._generate_deterministic_fallback(target_date, metrics, user_language)
             
         # 4. Save results to Repository
         await self._persist_suggestions(review_id, target_date, payload)
@@ -249,15 +251,15 @@ class PlanExplanationService:
             return None
 
     def _generate_deterministic_fallback(
-        self, metrics: dict, user_language: str = "en"
+        self, target_date: str, metrics: dict, user_language: str = "en"
     ) -> AdaptiveSuggestionsPayload:
         """
         Generate suggestions using deterministic rules.
         
         Rules:
-        - interruptions_count > 5 → unexpected_meetings
-        - completion_rate < 0.5 and late_tasks > 3 → capacity_mismatch
-        - afternoon_completion_rate < morning_completion_rate by >30% → low_energy_afternoon
+        - interruptions_count > 5 → unexpected_meetings → schedule_buffer with action spec
+        - completion_rate < 0.5 and late_tasks > 3 → capacity_mismatch → reduce_scope (no action spec)
+        - afternoon_completion_rate < morning_completion_rate by >30% → low_energy_afternoon → increase_energy (no action spec)
         """
         comp_rate = metrics.get("completion_rate", 0)
         late_count = metrics.get("late_tasks", 0)
@@ -277,6 +279,8 @@ class PlanExplanationService:
             
             change_buffer = "Запланировать 1-часовой буферный блок для обработки неожиданных прерываний."
             reason_buffer = "Наблюдалось большое количество прерываний."
+            buffer_title = "Буферный блок для прерываний"
+            buffer_description = "Зарезервированное время для обработки неожиданных задач и прерываний"
             
             change_reduce = "Сократить завтрашний объем, сосредоточившись только на 3 приоритетных задачах."
             reason_reduce = "Текущая нагрузка превысила доступные возможности, что привело к опозданию задач."
@@ -291,6 +295,8 @@ class PlanExplanationService:
             
             change_buffer = "Schedule a 1-hour buffer block to handle unexpected interruptions."
             reason_buffer = "High number of interruptions observed."
+            buffer_title = "Buffer block for interruptions"
+            buffer_description = "Reserved time to handle unexpected tasks and interruptions"
             
             change_reduce = "Reduce tomorrow's scope by focusing on only the top 3 priority tasks."
             reason_reduce = "Current workload exceeded available capacity, leading to late tasks."
@@ -304,11 +310,30 @@ class PlanExplanationService:
         if int_count > 5:
             primary = BottleneckType.UNEXPECTED_MEETINGS
             summary = summary_meetings
+            
+            # Generate structured action spec for schedule_buffer
+            next_day = datetime.strptime(target_date, "%Y-%m-%d") + timedelta(days=1)
+            buffer_start = next_day.replace(hour=14, minute=0, second=0, microsecond=0)
+            buffer_end = buffer_start + timedelta(hours=1)
+            
+            action_spec = {
+                "action_type": AdaptationActionType.CREATE_CALENDAR_SLOT.value,
+                "payload": {
+                    "title": buffer_title,
+                    "description": buffer_description,
+                    "start_time": buffer_start.isoformat(),
+                    "end_time": buffer_end.isoformat(),
+                    "location": None,
+                    "all_day": False,
+                }
+            }
+            
             candidates.append({
                 "candidate_kind": CandidateKind.SCHEDULE_BUFFER.value,
                 "target_ref": None,
                 "proposed_change": change_buffer,
                 "reason_summary": reason_buffer,
+                "action_spec": action_spec,
                 "acceptance_required": True,
             })
         elif comp_rate < 0.5 and late_count > 3:
@@ -319,6 +344,7 @@ class PlanExplanationService:
                 "target_ref": None,
                 "proposed_change": change_reduce,
                 "reason_summary": reason_reduce,
+                "action_spec": None,
                 "acceptance_required": True,
             })
         elif (m_comp - a_comp) > 0.3:
@@ -329,6 +355,7 @@ class PlanExplanationService:
                 "target_ref": None,
                 "proposed_change": change_energy,
                 "reason_summary": reason_energy,
+                "action_spec": None,
                 "acceptance_required": True,
             })
 
@@ -366,6 +393,10 @@ class PlanExplanationService:
             
         # 2. Create AdaptationCandidates
         for c in payload.adaptation_candidates:
+            action_spec = None
+            if c.get("action_spec"):
+                action_spec = AdaptationActionSpec.model_validate(c["action_spec"])
+            
             ac = AdaptationCandidate(
                 id=str(uuid.uuid4()),
                 review_id=review_id,
@@ -373,6 +404,7 @@ class PlanExplanationService:
                 target_ref=c.get("target_ref"),
                 proposed_change=c["proposed_change"],
                 reason_summary=c["reason_summary"],
+                action_spec=action_spec,
             )
             await self.suggestions_repo.create_adaptation_candidate(ac)
             

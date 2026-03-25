@@ -122,6 +122,23 @@ async def test_run_migrations_creates_core_tables(test_settings) -> None:
         )
         result = await cursor.fetchone()
         assert result is not None
+
+        # Check Stage 4 adaptation materialization columns exist
+        cursor = await conn.execute("PRAGMA table_info(adaptation_candidates)")
+        columns = await cursor.fetchall()
+        column_names = {column[1] for column in columns}
+        assert "action_spec_json" in column_names
+        assert "applied_entity_type" in column_names
+        assert "applied_entity_id" in column_names
+        assert "applied_result_json" in column_names
+        assert "applied_at" in column_names
+
+        # Check applied_at index exists
+        cursor = await conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_adaptation_candidates_applied_at'"
+        )
+        result = await cursor.fetchone()
+        assert result is not None
     finally:
         await conn.close()
 

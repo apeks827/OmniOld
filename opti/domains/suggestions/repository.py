@@ -13,7 +13,9 @@ from opti.domains.suggestions.models import (
     BottleneckType,
     CandidateKind,
     SuggestionStatus,
-    TaskPriority
+    TaskPriority,
+    AdaptationActionSpec,
+    AppliedAdaptationResult,
 )
 from opti.core.errors import DatabaseError, NotFoundError
 
@@ -39,6 +41,26 @@ def _deserialize_bottleneck_list(data: str) -> List[BottleneckType]:
 
 def _deserialize_str_list(data: str) -> List[str]:
     return json.loads(data) if data else []
+
+
+def _serialize_model(model: Optional[Any]) -> Optional[str]:
+    if model is None:
+        return None
+    if hasattr(model, "model_dump"):
+        return json.dumps(model.model_dump())
+    return json.dumps(model)
+
+
+def _deserialize_action_spec(data: Optional[str]) -> Optional[AdaptationActionSpec]:
+    if not data:
+        return None
+    return AdaptationActionSpec.model_validate(json.loads(data))
+
+
+def _deserialize_applied_result(data: Optional[str]) -> Optional[AppliedAdaptationResult]:
+    if not data:
+        return None
+    return AppliedAdaptationResult.model_validate(json.loads(data))
 
 
 class SuggestionsRepository:
@@ -80,10 +102,10 @@ class SuggestionsRepository:
                 _serialize_list(review.evidence_refs),
                 _to_iso(review.created_at)
             ]
-            
+
             await self.connection.execute(query, params)
             await self.connection.commit()
-            
+
             return review
         except Exception as e:
             raise DatabaseError(f"Failed to create daily review: {e}")
@@ -94,10 +116,10 @@ class SuggestionsRepository:
             self.connection.row_factory = aiosqlite.Row
             cursor = await self.connection.execute(query, (date_str,))
             row = await cursor.fetchone()
-            
+
             if not row:
                 return None
-                
+
             return self._row_to_review(row)
         except Exception as e:
             raise DatabaseError(f"Failed to get daily review: {e}")
@@ -115,7 +137,6 @@ class SuggestionsRepository:
             return self._row_to_review(row)
         except Exception as e:
             raise DatabaseError(f"Failed to get daily review by id: {e}")
-        
 
     # ------------------
     # Adaptation Candidate
@@ -130,7 +151,12 @@ class SuggestionsRepository:
             proposed_change=row["proposed_change"],
             reason_summary=row["reason_summary"],
             status=SuggestionStatus(row["status"]),
-            created_at=_from_iso(row["created_at"]) or datetime.now()
+            action_spec=_deserialize_action_spec(row["action_spec_json"]),
+            applied_entity_type=row["applied_entity_type"],
+            applied_entity_id=row["applied_entity_id"],
+            applied_result=_deserialize_applied_result(row["applied_result_json"]),
+            applied_at=_from_iso(row["applied_at"]),
+            created_at=_from_iso(row["created_at"]) or datetime.now(),
         )
 
     async def create_adaptation_candidate(self, candidate: AdaptationCandidate) -> AdaptationCandidate:
@@ -138,9 +164,11 @@ class SuggestionsRepository:
             query = """
                 INSERT INTO adaptation_candidates (
                     id, review_id, candidate_kind, target_ref,
-                    proposed_change, reason_summary, status, created_at
+                    proposed_change, reason_summary, status,
+                    action_spec_json, applied_entity_type, applied_entity_id,
+                    applied_result_json, applied_at, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
             params = [
                 candidate.id,
@@ -150,12 +178,17 @@ class SuggestionsRepository:
                 candidate.proposed_change,
                 candidate.reason_summary,
                 candidate.status.value,
+                _serialize_model(candidate.action_spec),
+                candidate.applied_entity_type,
+                candidate.applied_entity_id,
+                _serialize_model(candidate.applied_result),
+                _to_iso(candidate.applied_at),
                 _to_iso(candidate.created_at)
             ]
-            
+
             await self.connection.execute(query, params)
             await self.connection.commit()
-            
+
             return candidate
         except Exception as e:
             raise DatabaseError(f"Failed to create adaptation candidate: {e}")
@@ -177,23 +210,79 @@ class SuggestionsRepository:
             self.connection.row_factory = aiosqlite.Row
             cursor = await self.connection.execute(query, params)
             rows = await cursor.fetchall()
-            
+
             return [self._row_to_adaptation(row) for row in rows]
         except Exception as e:
             raise DatabaseError(f"Failed to list adaptation candidates: {e}")
+
+    async def get_adaptation_candidate_by_id(self, candidate_id: str) -> Optional[AdaptationCandidate]:
+        try:
+            query = "SELECT * FROM adaptation_candidates WHERE id = ?"
+            self.connection.row_factory = aiosqlite.Row
+            cursor = await self.connection.execute(query, (candidate_id,))
+            row = await cursor.fetchone()
+
+            if not row:
+                return None
+
+            return self._row_to_adaptation(row)
+        except Exception as e:
+            raise DatabaseError(f"Failed to get adaptation candidate: {e}")
 
     async def update_adaptation_status(self, candidate_id: str, status: SuggestionStatus) -> None:
         try:
             query = "UPDATE adaptation_candidates SET status = ? WHERE id = ?"
             cursor = await self.connection.execute(query, (status.value, candidate_id))
             await self.connection.commit()
-            
+
             if cursor.rowcount == 0:
-                raise NotFoundError(f"Adaptation candidate not found", {"candidate_id": candidate_id})
+                raise NotFoundError("Adaptation candidate not found", {"candidate_id": candidate_id})
         except NotFoundError:
             raise
         except Exception as e:
             raise DatabaseError(f"Failed to update adaptation status: {e}")
+
+    async def update_adaptation_candidate_materialization(
+        self,
+        candidate_id: str,
+        status: SuggestionStatus,
+        applied_entity_type: Optional[str],
+        applied_entity_id: Optional[str],
+        applied_result: Optional[AppliedAdaptationResult],
+        applied_at: Optional[datetime],
+        *,
+        commit: bool = True,
+    ) -> None:
+        try:
+            query = """
+                UPDATE adaptation_candidates
+                SET status = ?,
+                    applied_entity_type = ?,
+                    applied_entity_id = ?,
+                    applied_result_json = ?,
+                    applied_at = ?
+                WHERE id = ?
+            """
+            cursor = await self.connection.execute(
+                query,
+                (
+                    status.value,
+                    applied_entity_type,
+                    applied_entity_id,
+                    _serialize_model(applied_result),
+                    _to_iso(applied_at),
+                    candidate_id,
+                ),
+            )
+            if commit:
+                await self.connection.commit()
+
+            if cursor.rowcount == 0:
+                raise NotFoundError("Adaptation candidate not found", {"candidate_id": candidate_id})
+        except NotFoundError:
+            raise
+        except Exception as e:
+            raise DatabaseError(f"Failed to update adaptation materialization: {e}")
 
     # ------------------
     # Task Candidate
@@ -230,10 +319,10 @@ class SuggestionsRepository:
                 candidate.materialized_task_id,
                 _to_iso(candidate.created_at)
             ]
-            
+
             await self.connection.execute(query, params)
             await self.connection.commit()
-            
+
             return candidate
         except Exception as e:
             raise DatabaseError(f"Failed to create task candidate: {e}")
@@ -255,7 +344,7 @@ class SuggestionsRepository:
             self.connection.row_factory = aiosqlite.Row
             cursor = await self.connection.execute(query, params)
             rows = await cursor.fetchall()
-            
+
             return [self._row_to_task_candidate(row) for row in rows]
         except Exception as e:
             raise DatabaseError(f"Failed to list task candidates: {e}")
@@ -265,9 +354,9 @@ class SuggestionsRepository:
             query = "UPDATE task_candidates SET status = ? WHERE id = ?"
             cursor = await self.connection.execute(query, (status.value, candidate_id))
             await self.connection.commit()
-            
+
             if cursor.rowcount == 0:
-                raise NotFoundError(f"Task candidate not found", {"candidate_id": candidate_id})
+                raise NotFoundError("Task candidate not found", {"candidate_id": candidate_id})
         except NotFoundError:
             raise
         except Exception as e:
@@ -280,17 +369,17 @@ class SuggestionsRepository:
             self.connection.row_factory = aiosqlite.Row
             cursor = await self.connection.execute(query, (candidate_id,))
             row = await cursor.fetchone()
-            
+
             if not row:
                 return None
-                
+
             return self._row_to_task_candidate(row)
         except Exception as e:
             raise DatabaseError(f"Failed to get task candidate: {e}")
 
     async def update_task_candidate_materialization(
-        self, 
-        candidate_id: str, 
+        self,
+        candidate_id: str,
         status: SuggestionStatus,
         materialized_task_id: Optional[str]
     ) -> None:
@@ -298,13 +387,13 @@ class SuggestionsRepository:
         try:
             query = "UPDATE task_candidates SET status = ?, materialized_task_id = ? WHERE id = ?"
             cursor = await self.connection.execute(
-                query, 
+                query,
                 (status.value, materialized_task_id, candidate_id)
             )
             await self.connection.commit()
-            
+
             if cursor.rowcount == 0:
-                raise NotFoundError(f"Task candidate not found", {"candidate_id": candidate_id})
+                raise NotFoundError("Task candidate not found", {"candidate_id": candidate_id})
         except NotFoundError:
             raise
         except Exception as e:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -41,6 +41,11 @@ class TaskPriority(str, Enum):
     HIGH = "high"
 
 
+class AdaptationActionType(str, Enum):
+    """Supported deterministic adaptation action types."""
+    CREATE_CALENDAR_SLOT = "create_calendar_slot"
+
+
 class DailyReview(BaseModel):
     """Foundation for a daily review row."""
     id: str
@@ -52,6 +57,21 @@ class DailyReview(BaseModel):
     created_at: datetime = Field(default_factory=datetime.now)
 
 
+class AdaptationActionSpec(BaseModel):
+    """Structured source-of-truth for deterministic adaptation application."""
+
+    action_type: AdaptationActionType
+    payload: Dict[str, Any] = Field(default_factory=dict)
+
+
+class AppliedAdaptationResult(BaseModel):
+    """Stored result of a concrete adaptation mutation."""
+
+    entity_type: str
+    entity_id: str
+    payload: Dict[str, Any] = Field(default_factory=dict)
+
+
 class AdaptationCandidate(BaseModel):
     """A proposed adaptation for the plan or style."""
     id: str
@@ -61,6 +81,11 @@ class AdaptationCandidate(BaseModel):
     proposed_change: str
     reason_summary: str
     status: SuggestionStatus = SuggestionStatus.PENDING
+    action_spec: Optional[AdaptationActionSpec] = None
+    applied_entity_type: Optional[str] = None
+    applied_entity_id: Optional[str] = None
+    applied_result: Optional[AppliedAdaptationResult] = None
+    applied_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=datetime.now)
 
 
@@ -82,3 +107,13 @@ class MaterializedTaskCandidateResult(BaseModel):
     candidate: TaskCandidate
     task_id: str
     task_created: bool
+
+
+class MaterializedAdaptationCandidateResult(BaseModel):
+    """Result of explicitly accepting/materializing an adaptation candidate."""
+
+    candidate: AdaptationCandidate
+    applied_entity_type: str
+    applied_entity_id: str
+    applied_result: Dict[str, Any] = Field(default_factory=dict)
+    mutation_applied: bool

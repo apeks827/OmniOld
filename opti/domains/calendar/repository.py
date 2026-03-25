@@ -130,7 +130,9 @@ class CalendarRepository:
         end_time: datetime,
         description: Optional[str] = None,
         location: Optional[str] = None,
-        all_day: bool = False
+        all_day: bool = False,
+        *,
+        commit: bool = True,
     ) -> CalendarSlot:
         """Create a new calendar slot."""
         try:
@@ -156,7 +158,8 @@ class CalendarRepository:
             
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
-            await self.connection.commit()
+            if commit:
+                await self.connection.commit()
             
             return self._row_to_slot(row)
         except Exception as e:

@@ -9,8 +9,10 @@ from opti.domains.suggestions.repository import SuggestionsRepository
 from opti.domains.tasks.repository import TaskRepository
 from opti.domains.tasks.service import TaskService
 from opti.domains.calendar.repository import CalendarRepository
+from opti.domains.calendar.service import CalendarService
 from opti.domains.suggestions.task_candidate_service import TaskCandidateService
-from opti.core.errors import NotFoundError
+from opti.domains.suggestions.adaptation_candidate_service import AdaptationCandidateService
+from opti.core.errors import NotFoundError, ConflictError
 from opti.core.llm_service import LLMService
 
 router = APIRouter(prefix="/suggestions", tags=["suggestions"])
@@ -109,6 +111,11 @@ async def get_daily_review(
                     "proposed_change": c.proposed_change,
                     "reason_summary": c.reason_summary,
                     "status": c.status.value,
+                    "action_spec": c.action_spec.model_dump() if c.action_spec else None,
+                    "applied_entity_type": c.applied_entity_type,
+                    "applied_entity_id": c.applied_entity_id,
+                    "applied_result": c.applied_result.model_dump() if c.applied_result else None,
+                    "applied_at": c.applied_at.isoformat() if c.applied_at else None,
                     "created_at": c.created_at.isoformat()
                 }
                 for c in adaptation_candidates
@@ -120,6 +127,7 @@ async def get_daily_review(
                     "priority": tc.priority.value,
                     "reason_summary": tc.reason_summary,
                     "status": tc.status.value,
+                    "materialized_task_id": tc.materialized_task_id,
                     "created_at": tc.created_at.isoformat()
                 }
                 for tc in task_candidates
@@ -140,27 +148,59 @@ async def update_adaptation_status(
 ):
     """
     Update the status of an adaptation candidate.
-    
-    Args:
-        candidate_id: Candidate UUID
-        status: New status (pending, accepted, dismissed)
-        
-    Returns:
-        Success message
+
+    Explicit acceptance semantics:
+    - accepted => materialize exactly one concrete mutation through the appropriate domain service
+    - pending/dismissed => status-only lifecycle update
     """
     try:
         from opti.domains.suggestions.models import SuggestionStatus
-        
+
         suggestions_repo = SuggestionsRepository(db)
-        await suggestions_repo.update_adaptation_status(
-            candidate_id, 
-            SuggestionStatus(status)
-        )
-        
+        desired_status = SuggestionStatus(status)
+
+        if desired_status == SuggestionStatus.ACCEPTED:
+            calendar_service = CalendarService(CalendarRepository(db))
+            materialization_service = AdaptationCandidateService(
+                suggestions_repository=suggestions_repo,
+                calendar_service=calendar_service,
+            )
+            result = await materialization_service.accept_and_materialize(candidate_id)
+            return {
+                "message": "Adaptation candidate accepted and materialized successfully",
+                "candidate": {
+                    "id": result.candidate.id,
+                    "review_id": result.candidate.review_id,
+                    "candidate_kind": result.candidate.candidate_kind.value,
+                    "target_ref": result.candidate.target_ref,
+                    "proposed_change": result.candidate.proposed_change,
+                    "reason_summary": result.candidate.reason_summary,
+                    "status": result.candidate.status.value,
+                    "action_spec": result.candidate.action_spec.model_dump() if result.candidate.action_spec else None,
+                    "applied_entity_type": result.candidate.applied_entity_type,
+                    "applied_entity_id": result.candidate.applied_entity_id,
+                    "applied_result": result.candidate.applied_result.model_dump() if result.candidate.applied_result else None,
+                    "applied_at": result.candidate.applied_at.isoformat() if result.candidate.applied_at else None,
+                    "created_at": result.candidate.created_at.isoformat(),
+                },
+                "applied_entity_type": result.applied_entity_type,
+                "applied_entity_id": result.applied_entity_id,
+                "applied_result": result.applied_result,
+                "mutation_applied": result.mutation_applied,
+            }
+
+        await suggestions_repo.update_adaptation_status(candidate_id, desired_status)
         return {"message": "Status updated successfully"}
-        
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid status value")
+
+    except ValueError as e:
+        detail = str(e)
+        if "Invalid" in detail or "not a valid" in detail:
+            raise HTTPException(status_code=400, detail="Invalid status value")
+        raise HTTPException(status_code=409, detail=detail)
+    except NotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ConflictError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to update status: {str(e)}")
 
@@ -235,7 +275,7 @@ async def list_adaptation_candidates_by_review(
         status: Optional status filter (pending, accepted, dismissed)
         
     Returns:
-        List of adaptation candidates
+        List of adaptation candidates with applied metadata
     """
     try:
         from opti.domains.suggestions.models import SuggestionStatus
@@ -262,6 +302,11 @@ async def list_adaptation_candidates_by_review(
                 "proposed_change": c.proposed_change,
                 "reason_summary": c.reason_summary,
                 "status": c.status.value,
+                "action_spec": c.action_spec.model_dump() if c.action_spec else None,
+                "applied_entity_type": c.applied_entity_type,
+                "applied_entity_id": c.applied_entity_id,
+                "applied_result": c.applied_result.model_dump() if c.applied_result else None,
+                "applied_at": c.applied_at.isoformat() if c.applied_at else None,
                 "created_at": c.created_at.isoformat()
             }
             for c in candidates

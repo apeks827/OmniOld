@@ -1,0 +1,130 @@
+# Stage 4 Adaptation Candidate Materialization - Implementation Summary
+
+## What Was Implemented
+
+Stage 4 adds deterministic, end-to-end materialization for adaptation candidates. Accepting a candidate now applies a concrete mutation to a target entity and persists audit/linkage metadata.
+
+## Files Changed
+
+### New Files
+- `opti/db/migrations/0011_adaptation_candidate_materialization.sql` - migration adding materialization columns + index
+- `opti/domains/suggestions/adaptation_candidate_service.py` - dedicated materialization service
+- `tests/integration/api/test_adaptation_materialization.py` - comprehensive Stage 4 tests
+
+### Modified Files
+- `opti/domains/suggestions/models.py` - added `AdaptationActionSpec`, `AppliedAdaptationResult`, `MaterializedAdaptationCandidateResult`
+- `opti/domains/suggestions/repository.py` - extended to persist/retrieve action specs and applied metadata
+- `opti/domains/suggestions/service.py` - deterministic fallback now generates structured action specs for `schedule_buffer`
+- `opti/api/v1/suggestions.py` - wired materialization service, exposed applied metadata in responses
+- `tests/integration/api/test_adaptive_suggestions_contract.py` - updated seed + assertions for new metadata fields
+- `tests/unit/test_migrations.py` - added assertions for Stage 4 columns/index
+
+## Database Changes (Migration 0011)
+
+Added to `adaptation_candidates`:
+- `action_spec_json TEXT NULL` - structured machine-readable action specification
+- `applied_entity_type TEXT NULL` - polymorphic entity type (e.g., "calendar_slot")
+- `applied_entity_id TEXT NULL` - polymorphic entity ID
+- `applied_result_json TEXT NULL` - stored mutation result payload
+- `applied_at TEXT NULL` - timestamp of application
+- Index on `applied_at`
+
+## Materialization Semantics
+
+### Supported Subset
+- **`schedule_buffer` → `create_calendar_slot`**: deterministically creates a calendar slot with structured start/end times, title, description
+
+### Unsupported Kinds (Explicit Failure)
+- `reduce_scope`, `increase_energy`, `delegate_task`, `create_min_viable_version` - fail with HTTP 409 Conflict if no structured action spec present
+
+### Idempotency
+- First accept: applies mutation, stores linkage, returns `mutation_applied: true`
+- Repeated accept: returns existing applied result, `mutation_applied: false`
+- Dismissed candidate: cannot be accepted (HTTP 409)
+
+## API Contract
+
+### `PATCH /api/v1/suggestions/adaptation-candidates/{id}/status?status=accepted`
+
+**Success Response (200):**
+```json
+{
+  "message": "Adaptation candidate accepted and materialized successfully",
+  "candidate": {
+    "id": "...",
+    "status": "accepted",
+    "action_spec": { "action_type": "create_calendar_slot", "payload": {...} },
+    "applied_entity_type": "calendar_slot",
+    "applied_entity_id": "slot-uuid",
+    "applied_result": { "entity_type": "calendar_slot", "entity_id": "...", "payload": {...} },
+    "applied_at": "2026-03-26T14:00:00"
+  },
+  "applied_entity_type": "calendar_slot",
+  "applied_entity_id": "slot-uuid",
+  "applied_result": {...},
+  "mutation_applied": true
+}
+```
+
+**Conflict (409):**
+- Dismissed candidate
+- No structured action spec
+- Invalid action spec payload
+- Unsupported action type
+
+### List/Get Endpoints
+All adaptation candidate responses now include:
+- `action_spec`
+- `applied_entity_type`
+- `applied_entity_id`
+- `applied_result`
+- `applied_at`
+
+## Test Coverage
+
+### Migration Tests
+- Columns exist after migration
+- Index on `applied_at` exists
+
+### Integration Tests (test_adaptation_materialization.py)
+- ✅ Accepting supported candidate materializes real calendar slot
+- ✅ Idempotency: repeated accept returns existing result without duplicate mutation
+- ✅ Unsupported candidate fails clearly with conflict error
+- ✅ Dismissed candidate cannot be accepted
+- ✅ List/get endpoints expose applied metadata
+- ✅ Invalid action spec fails clearly
+
+### Contract Tests (test_adaptive_suggestions_contract.py)
+- ✅ Updated to assert new metadata fields present in responses
+- ✅ Seed data includes realistic applied metadata
+
+## Test Results
+
+```
+uv run pytest tests/unit/test_migrations.py \
+  tests/integration/api/test_adaptive_suggestions_contract.py \
+  tests/integration/api/test_adaptation_materialization.py -q
+```
+
+**Result:** 20 passed, 3 warnings in 6.20s
+
+## Explicitly Unsupported (Left for Later)
+
+The following adaptation kinds do NOT have structured action specs and will fail with HTTP 409 on acceptance:
+- `reduce_scope` - requires task scope mutation logic
+- `increase_energy` - requires calendar/routine mutation logic
+- `delegate_task` - requires task delegation/assignment logic
+- `create_min_viable_version` - requires task decomposition logic
+
+**Reason:** Stage 4 focuses on the smallest real, testable subset. Unsupported kinds fail clearly instead of pretending to be applied.
+
+## Product Constraint Met
+
+Stage 4 is truly end-to-end useful:
+- `schedule_buffer` candidates generated by deterministic fallback include structured action specs
+- Accepting them creates real calendar slots
+- Applied metadata is persisted and exposed
+- Idempotency is preserved
+- Unsupported kinds fail explicitly
+
+No fake plumbing. No silent acceptance without mutation.

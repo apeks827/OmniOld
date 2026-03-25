@@ -7,7 +7,10 @@ from httpx import AsyncClient
 
 from opti.core.db import get_db
 from opti.domains.suggestions.models import (
+    AdaptationActionSpec,
+    AdaptationActionType,
     AdaptationCandidate,
+    AppliedAdaptationResult,
     BottleneckType,
     CandidateKind,
     DailyReview,
@@ -24,16 +27,15 @@ async def _seed_review_with_candidates(async_client: AsyncClient) -> tuple[str, 
     repository = SuggestionsRepository(get_db().get_connection())
     review_id = str(uuid4())
 
-    await repository.create_daily_review(
-        DailyReview(
-            id=review_id,
-            date="2026-03-25",
-            summary_text="День перегружен и требует адаптаций.",
-            primary_bottleneck=BottleneckType.CAPACITY_MISMATCH,
-            contributing_factors=[BottleneckType.FOCUS_FRAGMENTATION],
-            evidence_refs=["task:t1"],
-        )
+    review = DailyReview(
+        id=review_id,
+        date="2026-03-25",
+        summary_text="День перегружен и требует адаптаций.",
+        primary_bottleneck=BottleneckType.CAPACITY_MISMATCH,
+        contributing_factors=[BottleneckType.FOCUS_FRAGMENTATION],
+        evidence_refs=["task:t1"],
     )
+    await repository.create_daily_review(review)
 
     await repository.create_adaptation_candidate(
         AdaptationCandidate(
@@ -55,6 +57,28 @@ async def _seed_review_with_candidates(async_client: AsyncClient) -> tuple[str, 
             proposed_change="Добавить буферный слот",
             reason_summary="Нужен запас под переключения",
             status=SuggestionStatus.ACCEPTED,
+            action_spec=AdaptationActionSpec(
+                action_type=AdaptationActionType.CREATE_CALENDAR_SLOT,
+                payload={
+                    "title": "Буферный слот",
+                    "description": "Резерв времени",
+                    "start_time": "2026-03-26T14:00:00",
+                    "end_time": "2026-03-26T15:00:00",
+                    "location": None,
+                    "all_day": False,
+                },
+            ),
+            applied_entity_type="calendar_slot",
+            applied_entity_id="slot-123",
+            applied_result=AppliedAdaptationResult(
+                entity_type="calendar_slot",
+                entity_id="slot-123",
+                payload={
+                    "id": "slot-123",
+                    "title": "Буферный слот",
+                },
+            ),
+            applied_at=review.created_at,
         )
     )
 
@@ -98,6 +122,11 @@ async def test_list_adaptation_candidates_by_review(async_client: AsyncClient):
     data = response.json()
     assert len(data) == 2
     assert {item["candidate_kind"] for item in data} == {"reduce_scope", "schedule_buffer"}
+    assert all("action_spec" in item for item in data)
+    assert all("applied_entity_type" in item for item in data)
+    assert all("applied_entity_id" in item for item in data)
+    assert all("applied_result" in item for item in data)
+    assert all("applied_at" in item for item in data)
 
 
 @pytest.mark.asyncio

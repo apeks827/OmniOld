@@ -46,7 +46,9 @@ class CalendarService:
         end_time: datetime,
         description: Optional[str] = None,
         location: Optional[str] = None,
-        all_day: bool = False
+        all_day: bool = False,
+        *,
+        commit: bool = True,
     ) -> CalendarSlot:
         """Create a new calendar slot."""
         self._validate_time_range(start_time, end_time)
@@ -57,7 +59,8 @@ class CalendarService:
             end_time=end_time,
             description=description.strip() if description else None,
             location=location.strip() if location else None,
-            all_day=all_day
+            all_day=all_day,
+            commit=commit,
         )
 
     async def update_slot(
