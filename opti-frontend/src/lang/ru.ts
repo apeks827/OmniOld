@@ -123,7 +123,8 @@ export const ru = {
     error: "Ошибка",
     errorOccurred: "Произошла ошибка",
     tryAgain: "Попробовать снова",
-    contactSupport: "Обратитесь в поддержку"
+    contactSupport: "Обратитесь в поддержку",
+    viewAll: "Смотреть все"
   },
   validation: {
     required: "Обязательное поле",
@@ -196,5 +197,17 @@ export const ru = {
       medium: "Средний",
       high: "Высокий"
     }
+  },
+  dashboard: {
+    title: "Панель",
+    subtitle: "Обзор ваших задач и продуктивности",
+    totalTasks: "Всего задач",
+    pending: "В ожидании",
+    completed: "Завершено",
+    recentTasks: "Недавние задачи",
+    loadingTasks: "Загрузка недавних задач...",
+    noTasksTitle: "Задач пока нет",
+    noTasksDescription: "Создайте первую задачу, чтобы начать организовывать работу и отслеживать прогресс.",
+    createTask: "Создать задачу"
   }
 };

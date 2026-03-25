@@ -193,3 +193,106 @@ async def update_task_candidate_status(
         raise HTTPException(status_code=400, detail="Invalid status value")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to update status: {str(e)}")
+
+
+@router.get("/reviews/{review_id}/adaptation-candidates")
+async def list_adaptation_candidates_by_review(
+    review_id: str,
+    status: Optional[str] = None,
+    db=Depends(get_db_connection)
+):
+    """
+    List adaptation candidates for a specific review.
+    
+    Args:
+        review_id: Daily review UUID
+        status: Optional status filter (pending, accepted, dismissed)
+        
+    Returns:
+        List of adaptation candidates
+    """
+    try:
+        from opti.domains.suggestions.models import SuggestionStatus
+
+        suggestions_repo = SuggestionsRepository(db)
+        review = await suggestions_repo.get_daily_review_by_id(review_id)
+        if not review:
+            raise HTTPException(status_code=404, detail="Daily review not found")
+
+        status_filter = None
+        if status:
+            try:
+                status_filter = SuggestionStatus(status)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid status value")
+
+        candidates = await suggestions_repo.list_adaptation_candidates(review_id, status=status_filter)
+
+        return [
+            {
+                "id": c.id,
+                "candidate_kind": c.candidate_kind.value,
+                "target_ref": c.target_ref,
+                "proposed_change": c.proposed_change,
+                "reason_summary": c.reason_summary,
+                "status": c.status.value,
+                "created_at": c.created_at.isoformat()
+            }
+            for c in candidates
+        ]
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list adaptation candidates: {str(e)}")
+
+
+@router.get("/reviews/{review_id}/task-candidates")
+async def list_task_candidates_by_review(
+    review_id: str,
+    status: Optional[str] = None,
+    db=Depends(get_db_connection)
+):
+    """
+    List task candidates for a specific review.
+    
+    Args:
+        review_id: Daily review UUID
+        status: Optional status filter (pending, accepted, dismissed)
+        
+    Returns:
+        List of task candidates
+    """
+    try:
+        from opti.domains.suggestions.models import SuggestionStatus
+
+        suggestions_repo = SuggestionsRepository(db)
+        review = await suggestions_repo.get_daily_review_by_id(review_id)
+        if not review:
+            raise HTTPException(status_code=404, detail="Daily review not found")
+
+        status_filter = None
+        if status:
+            try:
+                status_filter = SuggestionStatus(status)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid status value")
+
+        candidates = await suggestions_repo.list_task_candidates(review_id, status=status_filter)
+
+        return [
+            {
+                "id": tc.id,
+                "text": tc.text,
+                "priority": tc.priority.value,
+                "reason_summary": tc.reason_summary,
+                "status": tc.status.value,
+                "created_at": tc.created_at.isoformat()
+            }
+            for tc in candidates
+        ]
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list task candidates: {str(e)}")

@@ -125,7 +125,8 @@ export const en: Translations = {
     error: 'Error',
     errorOccurred: 'An error occurred',
     tryAgain: 'Try again',
-    contactSupport: 'Contact support'
+    contactSupport: 'Contact support',
+    viewAll: 'View all'
   },
   validation: {
     required: 'This field is required',
@@ -198,5 +199,17 @@ export const en: Translations = {
       medium: "Medium",
       high: "High"
     }
+  },
+  dashboard: {
+    title: "Dashboard",
+    subtitle: "Overview of your tasks and productivity",
+    totalTasks: "Total Tasks",
+    pending: "Pending",
+    completed: "Completed",
+    recentTasks: "Recent Tasks",
+    loadingTasks: "Loading recent tasks...",
+    noTasksTitle: "No tasks yet",
+    noTasksDescription: "Create your first task to start organizing your workflow and tracking your progress.",
+    createTask: "Create Task"
   }
 }

@@ -102,6 +102,21 @@ class SuggestionsRepository:
         except Exception as e:
             raise DatabaseError(f"Failed to get daily review: {e}")
 
+    async def get_daily_review_by_id(self, review_id: str) -> Optional[DailyReview]:
+        try:
+            query = "SELECT * FROM daily_reviews WHERE id = ?"
+            self.connection.row_factory = aiosqlite.Row
+            cursor = await self.connection.execute(query, (review_id,))
+            row = await cursor.fetchone()
+
+            if not row:
+                return None
+
+            return self._row_to_review(row)
+        except Exception as e:
+            raise DatabaseError(f"Failed to get daily review by id: {e}")
+        
+
     # ------------------
     # Adaptation Candidate
     # ------------------
@@ -145,11 +160,22 @@ class SuggestionsRepository:
         except Exception as e:
             raise DatabaseError(f"Failed to create adaptation candidate: {e}")
 
-    async def list_adaptation_candidates(self, review_id: str) -> List[AdaptationCandidate]:
+    async def list_adaptation_candidates(
+        self,
+        review_id: str,
+        status: Optional[SuggestionStatus] = None
+    ) -> List[AdaptationCandidate]:
         try:
-            query = "SELECT * FROM adaptation_candidates WHERE review_id = ? ORDER BY created_at"
+            query = "SELECT * FROM adaptation_candidates WHERE review_id = ?"
+            params: list[str] = [review_id]
+
+            if status is not None:
+                query += " AND status = ?"
+                params.append(status.value)
+
+            query += " ORDER BY created_at"
             self.connection.row_factory = aiosqlite.Row
-            cursor = await self.connection.execute(query, (review_id,))
+            cursor = await self.connection.execute(query, params)
             rows = await cursor.fetchall()
             
             return [self._row_to_adaptation(row) for row in rows]
@@ -210,11 +236,22 @@ class SuggestionsRepository:
         except Exception as e:
             raise DatabaseError(f"Failed to create task candidate: {e}")
 
-    async def list_task_candidates(self, review_id: str) -> List[TaskCandidate]:
+    async def list_task_candidates(
+        self,
+        review_id: str,
+        status: Optional[SuggestionStatus] = None
+    ) -> List[TaskCandidate]:
         try:
-            query = "SELECT * FROM task_candidates WHERE review_id = ? ORDER BY created_at"
+            query = "SELECT * FROM task_candidates WHERE review_id = ?"
+            params: list[str] = [review_id]
+
+            if status is not None:
+                query += " AND status = ?"
+                params.append(status.value)
+
+            query += " ORDER BY created_at"
             self.connection.row_factory = aiosqlite.Row
-            cursor = await self.connection.execute(query, (review_id,))
+            cursor = await self.connection.execute(query, params)
             rows = await cursor.fetchall()
             
             return [self._row_to_task_candidate(row) for row in rows]

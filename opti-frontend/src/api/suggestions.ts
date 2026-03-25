@@ -1,12 +1,11 @@
-import apiClient from './client';
+import apiClient from './client'
 import type {
-  ExecutionExplanation,
   AdaptationCandidate,
   TaskCandidate,
-  DailyReview,
   DailyReviewResponse,
-  GenerateDailyReviewResponse
-} from '../types/suggestion';
+  GenerateDailyReviewResponse,
+  SuggestionStatus
+} from '../types/suggestion'
 
 export class SuggestionsApi {
   static async generateDailyReview(
@@ -15,54 +14,60 @@ export class SuggestionsApi {
   ): Promise<GenerateDailyReviewResponse> {
     const response = await apiClient.post(`/api/v1/suggestions/daily-review/${date}`, {
       language
-    });
-    return response.data;
+    })
+    return response.data
   }
 
-  static async getDailyReview(
-    date: string
-  ): Promise<DailyReviewResponse> {
-    const response = await apiClient.get(`/api/v1/suggestions/daily-review/${date}`);
-    return response.data;
+  static async getDailyReview(date: string): Promise<DailyReviewResponse> {
+    const response = await apiClient.get(`/api/v1/suggestions/daily-review/${date}`)
+    return response.data
   }
 
   static async updateAdaptationStatus(
     candidateId: string,
-    status: 'pending' | 'accepted' | 'dismissed'
-  ): Promise<{message: string}> {
-    const response = await apiClient.patch(`/api/v1/suggestions/adaptation-candidates/${candidateId}/status`, {
-      status
-    });
-    return response.data;
+    status: SuggestionStatus
+  ): Promise<{ message: string }> {
+    const response = await apiClient.patch(
+      `/api/v1/suggestions/adaptation-candidates/${candidateId}/status`,
+      null,
+      {
+        params: { status }
+      }
+    )
+    return response.data
   }
 
   static async updateTaskCandidateStatus(
     candidateId: string,
-    status: 'pending' | 'accepted' | 'dismissed'
-  ): Promise<{message: string}> {
-    const response = await apiClient.patch(`/api/v1/suggestions/task-candidates/${candidateId}/status`, {
-      status
-    });
-    return response.data;
+    status: SuggestionStatus
+  ): Promise<{ message: string }> {
+    const response = await apiClient.patch(
+      `/api/v1/suggestions/task-candidates/${candidateId}/status`,
+      null,
+      {
+        params: { status }
+      }
+    )
+    return response.data
   }
 
   static async listAdaptationCandidates(
     reviewId: string,
-    status?: 'pending' | 'accepted' | 'dismissed'
+    status?: SuggestionStatus
   ): Promise<AdaptationCandidate[]> {
-    const params = new URLSearchParams();
-    if (status) params.append('status', status);
-    const response = await apiClient.get(`/api/v1/suggestions/reviews/${reviewId}/adaptation-candidates?${params}`);
-    return response.data;
+    const params = new URLSearchParams()
+    if (status) params.append('status', status)
+    const response = await apiClient.get(`/api/v1/suggestions/reviews/${reviewId}/adaptation-candidates?${params}`)
+    return response.data
   }
 
   static async listTaskCandidates(
     reviewId: string,
-    status?: 'pending' | 'accepted' | 'dismissed'
+    status?: SuggestionStatus
   ): Promise<TaskCandidate[]> {
-    const params = new URLSearchParams();
-    if (status) params.append('status', status);
-    const response = await apiClient.get(`/api/v1/suggestions/reviews/${reviewId}/task-candidates?${params}`);
-    return response.data;
+    const params = new URLSearchParams()
+    if (status) params.append('status', status)
+    const response = await apiClient.get(`/api/v1/suggestions/reviews/${reviewId}/task-candidates?${params}`)
+    return response.data
   }
 }
