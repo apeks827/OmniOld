@@ -123,10 +123,17 @@ async def test_list_adaptation_candidates_by_review(async_client: AsyncClient):
     assert len(data) == 2
     assert {item["candidate_kind"] for item in data} == {"reduce_scope", "schedule_buffer"}
     assert all("action_spec" in item for item in data)
+    assert all("can_accept" in item for item in data)
     assert all("applied_entity_type" in item for item in data)
     assert all("applied_entity_id" in item for item in data)
     assert all("applied_result" in item for item in data)
     assert all("applied_at" in item for item in data)
+    
+    # Verify can_accept logic
+    reduce_scope = [item for item in data if item["candidate_kind"] == "reduce_scope"][0]
+    schedule_buffer = [item for item in data if item["candidate_kind"] == "schedule_buffer"][0]
+    assert reduce_scope["can_accept"] is True  # reduce_scope now materializes via LLM
+    assert schedule_buffer["can_accept"] is False  # already accepted
 
 
 @pytest.mark.asyncio

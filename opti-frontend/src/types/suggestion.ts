@@ -36,6 +36,15 @@ export interface AppliedAdaptationResult {
   payload: Record<string, unknown>;
 }
 
+export interface AdaptationAcceptanceInfo {
+  can_accept: boolean;
+  reason_code: string | null;
+  reason_text: {
+    ru: string;
+    en: string;
+  } | null;
+}
+
 export interface AdaptationCandidate {
   id: string;
   candidate_kind: CandidateKind;
@@ -43,6 +52,8 @@ export interface AdaptationCandidate {
   proposed_change: string;
   reason_summary: string;
   status: SuggestionStatus;
+  can_accept: boolean;
+  acceptance?: AdaptationAcceptanceInfo | null;
   action_spec?: AdaptationActionSpec | null;
   applied_entity_type: string | null;
   applied_entity_id: string | null;

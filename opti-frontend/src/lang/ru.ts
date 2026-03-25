@@ -197,6 +197,8 @@ export const ru = {
     viewTask: "Открыть задачу",
     viewCalendarSlot: "Открыть слот календаря",
     calendarSlotOpened: "Открыт материализованный слот календаря.",
+    cannotAccept: "Нельзя принять автоматически",
+    cannotAcceptHint: "Эту адаптацию пока можно только просмотреть — автоматическое принятие недоступно.",
     bottlenecks: {
       capacity_mismatch: "Несоответствие объёма",
       focus_fragmentation: "Фрагментация фокуса",

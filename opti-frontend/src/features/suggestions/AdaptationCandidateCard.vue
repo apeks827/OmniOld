@@ -28,9 +28,17 @@
           {{ candidate.reason_summary }}
         </p>
       </div>
-      <div class="flex gap-2 shrink-0">
+      <div class="flex gap-2 shrink-0 items-start">
+        <div v-if="candidate.status === 'pending' && !candidate.can_accept" class="text-right">
+          <div
+            class="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-700"
+            :title="acceptanceHint"
+          >
+            {{ t.suggestions.cannotAccept }}
+          </div>
+        </div>
         <button
-          v-if="candidate.status === 'pending'"
+          v-if="candidate.status === 'pending' && candidate.can_accept"
           @click="acceptCandidate"
           :disabled="loading"
           class="inline-flex items-center px-3 py-1 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700 disabled:opacity-50"
@@ -69,7 +77,7 @@ interface Props {
 const props = defineProps<Props>()
 const router = useRouter()
 const suggestionsStore = useSuggestionsStore()
-const { t } = useLanguage()
+const { t, currentLanguage } = useLanguage()
 const loading = ref(false)
 
 const kindBadgeClass = computed(() => {
@@ -105,6 +113,11 @@ const statusLabel = computed(() => {
 
 const canViewAppliedSlot = computed(() =>
   props.candidate.applied_entity_type === 'calendar_slot' && !!props.candidate.applied_entity_id
+)
+
+const acceptanceHint = computed(() =>
+  props.candidate.acceptance?.reason_text?.[currentLanguage.value]
+  ?? t.value.suggestions.cannotAcceptHint
 )
 
 function formatDate(dateString: string): string {

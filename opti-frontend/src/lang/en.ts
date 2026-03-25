@@ -199,6 +199,8 @@ export const en: Translations = {
     viewTask: "View Task",
     viewCalendarSlot: "View Calendar Slot",
     calendarSlotOpened: "Opened the materialized calendar slot.",
+    cannotAccept: "Cannot auto-accept",
+    cannotAcceptHint: "This adaptation can be reviewed, but automatic acceptance is not available yet.",
     bottlenecks: {
       capacity_mismatch: "Capacity Mismatch",
       focus_fragmentation: "Focus Fragmentation",

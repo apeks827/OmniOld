@@ -143,6 +143,7 @@
                 <button
                   v-for="layout in timedLayouts"
                   :key="layout.id"
+                  :data-testid="`timeline-card-${layout.id}`"
                   type="button"
                   class="absolute rounded-lg border px-3 py-2 text-left shadow-sm transition-all"
                   :class="getCardClasses(layout)"

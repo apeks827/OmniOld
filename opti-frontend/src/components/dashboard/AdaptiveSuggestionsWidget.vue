@@ -79,7 +79,16 @@
             </div>
           </div>
           <div class="flex gap-1 shrink-0">
+            <div v-if="!candidate.can_accept" class="flex items-center">
+              <span
+                class="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-600"
+                :title="t.suggestions.cannotAcceptHint"
+              >
+                {{ t.suggestions.cannotAccept }}
+              </span>
+            </div>
             <button
+              v-if="candidate.can_accept"
               @click="handleAcceptAdaptation(candidate.id)"
               :disabled="actionLoading"
               class="inline-flex items-center p-1.5 border border-transparent text-xs font-medium rounded text-green-600 hover:bg-green-50 focus:outline-none disabled:opacity-50"

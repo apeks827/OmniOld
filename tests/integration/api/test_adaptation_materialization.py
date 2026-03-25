@@ -68,15 +68,15 @@ async def _seed_review_with_adaptation_candidates(async_client: AsyncClient) -> 
         )
     )
 
-    # Candidate without action spec (unsupported)
+    # Candidate without action spec (still unsupported)
     unsupported_candidate_id = str(uuid4())
     await repository.create_adaptation_candidate(
         AdaptationCandidate(
             id=unsupported_candidate_id,
             review_id=review_id,
-            candidate_kind=CandidateKind.REDUCE_SCOPE,
+            candidate_kind=CandidateKind.INCREASE_ENERGY,
             target_ref=None,
-            proposed_change="Сократить объём задач",
+            proposed_change="Добавить восстановление энергии",
             reason_summary="Перегрузка",
             status=SuggestionStatus.PENDING,
             action_spec=None,
@@ -152,8 +152,8 @@ async def test_accepting_adaptation_candidate_is_idempotent(async_client: AsyncC
 
 
 @pytest.mark.asyncio
-async def test_accepting_unsupported_adaptation_candidate_fails_clearly(async_client: AsyncClient):
-    """Candidates without structured action specs should fail with clear conflict error."""
+async def test_accepting_still_unsupported_adaptation_candidate_fails_clearly(async_client: AsyncClient):
+    """Unsupported non-reduce_scope candidates without action specs should still fail clearly."""
     _, _, unsupported_id, _ = await _seed_review_with_adaptation_candidates(async_client)
 
     response = await async_client.patch(
@@ -161,7 +161,10 @@ async def test_accepting_unsupported_adaptation_candidate_fails_clearly(async_cl
     )
 
     assert response.status_code == 409
-    assert "no structured action spec" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert detail["code"] == "not_materializable"
+    assert "cannot be accepted automatically" in detail["message"]
+    assert "нельзя принять автоматически" in detail["message_ru"]
 
 
 @pytest.mark.asyncio
@@ -211,6 +214,7 @@ async def test_adaptation_candidate_list_exposes_applied_metadata(async_client: 
         c for c in review_data["adaptation_candidates"] if c["id"] == supported_id
     ][0]
     assert accepted_in_review["status"] == "accepted"
+    assert accepted_in_review["can_accept"] is False
     assert accepted_in_review["applied_entity_type"] == "calendar_slot"
     assert accepted_in_review["applied_entity_id"] is not None
 

@@ -114,7 +114,8 @@ class TaskRepository:
         status: TaskStatus = TaskStatus.PENDING,
         priority: TaskPriority = TaskPriority.MEDIUM,
         due_date: Optional[datetime] = None,
-        inbox_item_id: Optional[str] = None
+        inbox_item_id: Optional[str] = None,
+        commit: bool = True,
     ) -> Task:
         """Create a new task."""
         try:
@@ -140,7 +141,8 @@ class TaskRepository:
             
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
-            await self.connection.commit()
+            if commit:
+                await self.connection.commit()
             
             return self._row_to_task(row)
         except Exception as e:

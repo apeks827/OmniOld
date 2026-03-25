@@ -37,7 +37,8 @@ class TaskService:
         status: Optional[TaskStatus] = None,
         priority: Optional[TaskPriority] = None,
         due_date: Optional[datetime] = None,
-        inbox_item_id: Optional[str] = None
+        inbox_item_id: Optional[str] = None,
+        commit: bool = True,
     ) -> Task:
         """Create a new task."""
         # Set defaults if not provided
@@ -50,7 +51,8 @@ class TaskService:
             status=status,
             priority=priority,
             due_date=due_date,
-            inbox_item_id=inbox_item_id
+            inbox_item_id=inbox_item_id,
+            commit=commit,
         )
 
     async def update_task(

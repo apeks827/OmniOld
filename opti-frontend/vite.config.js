@@ -1,5 +1,5 @@
-/// <reference types="vitest" />
-import { defineConfig } from 'vite';
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
 import { fileURLToPath, URL } from 'node:url';
 export default defineConfig({
@@ -18,10 +18,8 @@ export default defineConfig({
             }
         }
     },
-    /*
-      test: {
+    test: {
         globals: true,
         environment: 'jsdom'
-      }
-    */
+    }
 });

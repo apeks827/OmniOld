@@ -88,6 +88,24 @@ class AdaptationCandidate(BaseModel):
     applied_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=datetime.now)
 
+    @property
+    def is_materializable(self) -> bool:
+        """Whether this candidate has a supported materialization path."""
+        if self.candidate_kind == CandidateKind.REDUCE_SCOPE:
+            return True
+        if self.candidate_kind == CandidateKind.SCHEDULE_BUFFER:
+            return True
+        if self.action_spec is None:
+            return False
+        if self.action_spec.action_type != AdaptationActionType.CREATE_CALENDAR_SLOT:
+            return False
+        return True
+
+    @property
+    def can_accept(self) -> bool:
+        """Whether this pending candidate should expose the Accept action in the UI/API."""
+        return self.status == SuggestionStatus.PENDING and self.is_materializable
+
 
 class TaskCandidate(BaseModel):
     """A proposed new task discovered during review."""
