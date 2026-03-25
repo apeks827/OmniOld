@@ -16,6 +16,8 @@ from opti.domains.suggestions.repository import SuggestionRepository
 from opti.domains.suggestions.service import SuggestionService
 from opti.domains.inbox.repository import InboxRepository
 from opti.domains.inbox.service import InboxService
+from opti.domains.explanation.repository import ExplanationRepository
+from opti.domains.explanation.service import ExplanationService
 from opti.core.llm_service import LLMService
 
 
@@ -95,3 +97,17 @@ async def get_inbox_service(
 ) -> InboxService:
     """Get inbox service instance."""
     return InboxService(repository, llm_service)
+
+
+async def get_explanation_repository(
+    connection: aiosqlite.Connection = Depends(get_db_connection)
+) -> ExplanationRepository:
+    """Get explanation repository instance."""
+    return ExplanationRepository(connection)
+
+
+async def get_explanation_service(
+    llm_service: LLMService = Depends(get_llm_service),
+) -> ExplanationService:
+    """Get explanation service instance."""
+    return ExplanationService(llm_service)
