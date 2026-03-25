@@ -1,9 +1,9 @@
 <template>
   <div class="px-6 py-8">
     <div class="mb-6">
-      <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Settings</h1>
+      <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">{{ t.settings.title }}</h1>
       <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        Manage your user preferences and application settings.
+        {{ t.settings.subtitle }}
       </p>
     </div>
 
@@ -54,9 +54,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
+import { useLanguage } from '@/composables/useLanguage'
 import SettingsForm from '@/features/settings/SettingsForm.vue'
 
 const settingsStore = useSettingsStore()
+const { t } = useLanguage()
 
 onMounted(async () => {
   await settingsStore.fetchSettings()

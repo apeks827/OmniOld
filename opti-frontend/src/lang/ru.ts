@@ -65,6 +65,7 @@ export const ru = {
   },
   settings: {
     title: "Настройки",
+    subtitle: "Управление предпочтениями и настройками приложения.",
     appearance: {
       title: "Внешний вид",
       theme: "Тема"
@@ -136,5 +137,27 @@ export const ru = {
     hoursAgo: "{n} ч назад",
     daysAgo: "{n} д назад",
     weeksAgo: "{n} нед назад"
+  },
+  calendar: {
+    title: "Календарь",
+    subtitle: "Управление расписанием и встречами",
+    loading: "Загрузка слотов календаря...",
+    emptyTitle: "Нет событий в календаре",
+    emptyDescription: "Создайте первое событие, чтобы начать планировать время и встречи.",
+    errorTitle: "Ошибка загрузки календаря",
+    newSlot: "Новое событие",
+    editSlot: "Редактировать событие",
+    titleLabel: "Название",
+    titlePlaceholder: "Название встречи",
+    descriptionLabel: "Описание",
+    descriptionPlaceholder: "Дополнительные детали...",
+    startTimeLabel: "Время начала",
+    endTimeLabel: "Время окончания",
+    locationLabel: "Место",
+    locationPlaceholder: "Конференц-зал А",
+    allDayLabel: "Весь день",
+    createButton: "Создать событие",
+    updateButton: "Обновить событие",
+    cancelButton: "Отмена"
   }
 };

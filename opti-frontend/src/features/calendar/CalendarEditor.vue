@@ -2,37 +2,43 @@
   <div class="bg-white rounded-lg shadow-sm border">
     <div class="px-6 py-4 border-b">
       <h2 class="text-lg font-medium text-gray-900">
-        {{ isEditing ? 'Edit Slot' : 'New Slot' }}
+        {{ isEditing ? t.calendar.editSlot : t.calendar.newSlot }}
       </h2>
     </div>
 
     <form class="p-6 space-y-4" @submit.prevent="handleSubmit">
       <div>
-        <label for="title" class="block text-sm font-medium text-gray-700">Title</label>
+        <label for="title" class="block text-sm font-medium text-gray-700">
+          {{ t.calendar.titleLabel }}
+        </label>
         <input
           id="title"
           v-model="form.title"
           type="text"
           required
           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-          placeholder="Meeting title"
+          :placeholder="t.calendar.titlePlaceholder"
         />
       </div>
 
       <div>
-        <label for="description" class="block text-sm font-medium text-gray-700">Description</label>
+        <label for="description" class="block text-sm font-medium text-gray-700">
+          {{ t.calendar.descriptionLabel }}
+        </label>
         <textarea
           id="description"
           v-model="form.description"
           rows="3"
           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-          placeholder="Optional details..."
+          :placeholder="t.calendar.descriptionPlaceholder"
         />
       </div>
 
       <div class="grid grid-cols-2 gap-4">
         <div>
-          <label for="start_time" class="block text-sm font-medium text-gray-700">Start Time</label>
+          <label for="start_time" class="block text-sm font-medium text-gray-700">
+            {{ t.calendar.startTimeLabel }}
+          </label>
           <input
             id="start_time"
             v-model="form.start_time"
@@ -43,7 +49,9 @@
         </div>
 
         <div>
-          <label for="end_time" class="block text-sm font-medium text-gray-700">End Time</label>
+          <label for="end_time" class="block text-sm font-medium text-gray-700">
+            {{ t.calendar.endTimeLabel }}
+          </label>
           <input
             id="end_time"
             v-model="form.end_time"
@@ -55,13 +63,15 @@
       </div>
 
       <div>
-        <label for="location" class="block text-sm font-medium text-gray-700">Location</label>
+        <label for="location" class="block text-sm font-medium text-gray-700">
+          {{ t.calendar.locationLabel }}
+        </label>
         <input
           id="location"
           v-model="form.location"
           type="text"
           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-          placeholder="Conference Room A"
+          :placeholder="t.calendar.locationPlaceholder"
         />
       </div>
 
@@ -73,7 +83,7 @@
           class="h-4 w-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
         />
         <label for="all_day" class="ml-2 block text-sm text-gray-700">
-          All day event
+          {{ t.calendar.allDayLabel }}
         </label>
       </div>
 
@@ -83,7 +93,7 @@
           class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
           :disabled="loading"
         >
-          {{ isEditing ? 'Update Slot' : 'Create Slot' }}
+          {{ isEditing ? t.calendar.updateButton : t.calendar.createButton }}
         </button>
 
         <button
@@ -92,7 +102,7 @@
           @click="resetForm"
           class="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors"
         >
-          Cancel
+          {{ t.common.cancel }}
         </button>
       </div>
     </form>
@@ -102,9 +112,11 @@
 <script setup lang="ts">
 import { reactive, computed, watch } from 'vue';
 import { useCalendarStore } from '@/stores/calendar';
+import { useLanguage } from '@/composables/useLanguage';
 import type { CalendarSlotCreate, CalendarSlotUpdate } from '@/types/calendar';
 
 const calendarStore = useCalendarStore();
+const { t } = useLanguage();
 
 const loading = computed(() => calendarStore.loading);
 const currentSlot = computed(() => calendarStore.currentSlot);

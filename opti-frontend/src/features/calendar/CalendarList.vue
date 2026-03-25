@@ -1,12 +1,12 @@
 <template>
   <div class="bg-white rounded-lg shadow-sm border">
     <div class="px-6 py-4 border-b">
-      <h2 class="text-lg font-medium text-gray-900">Calendar Slots</h2>
+      <h2 class="text-lg font-medium text-gray-900">{{ t.calendar.title }}</h2>
     </div>
 
     <div v-if="loading" class="p-8 flex flex-col items-center justify-center text-gray-500">
       <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
-      <p>Loading calendar slots...</p>
+      <p>{{ t.calendar.loading }}</p>
     </div>
 
     <div v-else-if="error" class="p-6">
@@ -24,8 +24,8 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
         </svg>
       </div>
-      <h3 class="text-lg font-medium text-gray-900 mb-1">No calendar slots</h3>
-      <p class="text-gray-500 max-w-sm mb-6">Create your first calendar slot to start scheduling your time and appointments.</p>
+      <h3 class="text-lg font-medium text-gray-900 mb-1">{{ t.calendar.emptyTitle }}</h3>
+      <p class="text-gray-500 max-w-sm mb-6">{{ t.calendar.emptyDescription }}</p>
     </div>
 
     <div v-else class="divide-y divide-gray-200">
@@ -44,7 +44,7 @@
                 v-if="slot.all_day"
                 class="inline-flex items-center rounded bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700"
               >
-                All day
+                {{ t.calendar.allDayLabel }}
               </span>
             </div>
 
@@ -66,8 +66,11 @@
 </template>
 
 <script setup lang="ts">
+import { useLanguage } from '@/composables/useLanguage';
 import type { ApiError } from '@/types/api';
 import type { CalendarSlot } from '@/types/calendar';
+
+const { t } = useLanguage();
 
 defineProps<{
   loading: boolean;

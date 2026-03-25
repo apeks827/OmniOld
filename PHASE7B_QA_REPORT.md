@@ -76,3 +76,4 @@ All four required test cases pass end-to-end. The capture → enrich → auto-ma
 ---
 **QA Sign-Off:** Subagent (QA Engineer)  
 **Timestamp:** 2026-03-25T10:01:51Z
+\n## Subagent Rules Update\nRules recorded and applied in commit ff4b4ae. Environment drift cleaned. DEVELOPMENT_WORKFLOW.md created.

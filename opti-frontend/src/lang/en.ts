@@ -67,6 +67,7 @@ export const en: Translations = {
   },
   settings: {
     title: 'Settings',
+    subtitle: 'Manage your user preferences and application settings.',
     appearance: {
       title: 'Appearance',
       theme: 'Theme'
@@ -138,5 +139,27 @@ export const en: Translations = {
     hoursAgo: '{n}h ago',
     daysAgo: '{n}d ago',
     weeksAgo: '{n}w ago'
+  },
+  calendar: {
+    title: "Calendar",
+    subtitle: "Manage your schedule and appointments",
+    loading: "Loading calendar slots...",
+    emptyTitle: "No calendar slots",
+    emptyDescription: "Create your first calendar slot to start scheduling your time and appointments.",
+    errorTitle: "Error loading calendar",
+    newSlot: "New Slot",
+    editSlot: "Edit Slot",
+    titleLabel: "Title",
+    titlePlaceholder: "Meeting title",
+    descriptionLabel: "Description",
+    descriptionPlaceholder: "Optional details...",
+    startTimeLabel: "Start Time",
+    endTimeLabel: "End Time",
+    locationLabel: "Location",
+    locationPlaceholder: "Conference Room A",
+    allDayLabel: "All day event",
+    createButton: "Create Slot",
+    updateButton: "Update Slot",
+    cancelButton: "Cancel"
   }
 }
