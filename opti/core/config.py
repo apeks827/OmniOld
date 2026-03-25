@@ -1,7 +1,7 @@
 """Application configuration management."""
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +23,32 @@ class Settings(BaseSettings):
     database_url: str = Field(
         default="sqlite+aiosqlite:///./opti.db",
         description="Database connection URL"
+    )
+    
+    # LLM Configuration
+    llm_enabled: bool = Field(
+        default=True,
+        description="Enable LLM integration"
+    )
+    llm_base_url: Optional[str] = Field(
+        default=None,
+        description="OpenAI-compatible API base URL (e.g., http://127.0.0.1:20128/v1)"
+    )
+    llm_api_key: Optional[str] = Field(
+        default=None,
+        description="API key for LLM service (optional for local endpoints)"
+    )
+    llm_model: str = Field(
+        default="simple-tasks",
+        description="Model name to use for task extraction and suggestions"
+    )
+    llm_timeout: int = Field(
+        default=30,
+        description="LLM request timeout in seconds"
+    )
+    llm_max_retries: int = Field(
+        default=2,
+        description="Maximum number of retries for LLM requests"
     )
     
     # Security
