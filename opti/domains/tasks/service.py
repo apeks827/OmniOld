@@ -107,6 +107,20 @@ class TaskService:
             
         return await self.repository.complete_task(task_id)
 
+    async def update_task_status(self, task_id: str, status: TaskStatus) -> Task:
+        """Update task status (for Kanban drag-and-drop)."""
+        task = await self.repository.get_task_by_id(task_id)
+        
+        updates = {"status": status}
+        
+        # Auto-set/clear completed_at based on status changes
+        if status == TaskStatus.COMPLETED and task.status != TaskStatus.COMPLETED:
+            updates["completed_at"] = datetime.now()
+        elif status != TaskStatus.COMPLETED and task.status == TaskStatus.COMPLETED:
+            updates["completed_at"] = None
+            
+        return await self.repository.update_task(task_id, **updates)
+
     async def delete_task(self, task_id: str) -> None:
         """Delete task by ID."""
         await self.repository.delete_task(task_id)

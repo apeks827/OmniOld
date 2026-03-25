@@ -40,6 +40,10 @@ import { ref } from 'vue'
 import { inboxApi } from '@/api/inbox'
 import type { ApiError } from '@/types/api'
 
+const emit = defineEmits<{
+  created: []
+}>()
+
 const inputText = ref('')
 const isProcessing = ref(false)
 const statusMessage = ref('')
@@ -78,10 +82,18 @@ const handleSubmit = async () => {
 
     // Step 3: Materialize
     setStatus('Creating task...', 'materializing')
-    const materializeResult = await inboxApi.materializeItem(itemId)
+    const materializeResult = await inboxApi.materializeItem(itemId, {})
     
     if (materializeResult.error) {
-      throw materializeResult.error
+      // Graceful failure: item stays in inbox for manual materialization
+      setStatus('Saved to inbox for review', 'partial-success')
+      setTimeout(() => {
+        inputText.value = ''
+        statusMessage.value = ''
+        statusClass.value = ''
+        isProcessing.value = false
+      }, 2000)
+      return
     }
 
     // Success
@@ -93,6 +105,7 @@ const handleSubmit = async () => {
       statusMessage.value = ''
       statusClass.value = ''
       isProcessing.value = false
+      emit('created')
     }, 1500)
     
   } catch (error) {
@@ -203,6 +216,11 @@ const setStatus = (message: string, className: string) => {
 .status-message.success {
   background-color: #d1fae5;
   color: #065f46;
+}
+
+.status-message.partial-success {
+  background-color: #fef3c7;
+  color: #92400e;
 }
 
 .error-display {

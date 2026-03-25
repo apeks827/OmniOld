@@ -89,6 +89,15 @@ class TaskUpdate(BaseModel):
     )
 
 
+class TaskStatusUpdate(BaseModel):
+    """Schema for updating task status."""
+    status: TaskStatus = Field(
+        ...,
+        description="New task status",
+        examples=["pending", "in_progress", "completed", "cancelled"]
+    )
+
+
 class TaskResponse(TaskBase):
     """Schema for task response."""
     id: str = Field(

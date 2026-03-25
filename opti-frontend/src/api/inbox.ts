@@ -32,10 +32,10 @@ export const inboxApi = {
   /**
    * Materialize an inbox item into a task
    */
-  async materializeItem(id: string): Promise<{ data: null; error: ApiError | null }> {
+  async materializeItem(id: string, overrides: any = {}): Promise<{ data: { task_id: string } | null; error: ApiError | null }> {
     try {
-      await apiClient.post(`/api/v1/inbox/${id}/materialize`);
-      return { data: null, error: null };
+      const response = await apiClient.post<{ task_id: string }>(`/api/v1/inbox/${id}/materialize`, overrides);
+      return { data: response.data, error: null };
     } catch (error) {
       return { data: null, error: toApiError(error) };
     }

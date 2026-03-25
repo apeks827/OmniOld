@@ -12,13 +12,53 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
       <!-- Quick Task Capture -->
       <div class="mb-6">
-        <QuickTaskCapture />
+        <QuickTaskCapture @created="refreshAll" />
+      </div>
+
+      <!-- Inbox Feed -->
+      <div class="mb-6">
+        <InboxFeed @created="refreshAll" />
+      </div>
+
+      <!-- View Toggle -->
+      <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center gap-4">
+          <button
+            @click="currentView = 'list'"
+            class="px-4 py-2 text-sm rounded-md transition-colors"
+            :class="currentView === 'list' 
+              ? 'bg-blue-600 text-white' 
+              : 'bg-gray-200 text-gray-700 hover:bg-gray-300'"
+          >
+            List View
+          </button>
+          <button
+            @click="currentView = 'board'"
+            class="px-4 py-2 text-sm rounded-md transition-colors"
+            :class="currentView === 'board' 
+              ? 'bg-blue-600 text-white' 
+              : 'bg-gray-200 text-gray-700 hover:bg-gray-300'"
+          >
+            Board View
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="flex items-center text-sm text-gray-700">
+            <input
+              v-model="showCompleted"
+              type="checkbox"
+              class="mr-2 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            />
+            Show Completed
+          </label>
+        </div>
       </div>
 
       <div class="grid gap-6 lg:grid-cols-3">
-        <!-- Left Column: Task List -->
+        <!-- Left Column: Task List or Board -->
         <div class="lg:col-span-2">
-          <TaskList />
+          <TaskList v-if="currentView === 'list'" />
+          <TaskBoard v-else />
         </div>
 
         <!-- Right Column: Task Editor -->
@@ -31,10 +71,20 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
+import { useTasksStore } from '@/stores/tasks';
 import TaskList from '@/features/tasks/TaskList.vue';
+import TaskBoard from '@/features/tasks/TaskBoard.vue';
 import TaskEditor from '@/features/tasks/TaskEditor.vue';
 import QuickTaskCapture from '@/components/inbox/QuickTaskCapture.vue';
-// TasksPage.vue - Composition only
-// Composes TaskList and TaskEditor components
-// No direct HTTP calls, no business logic
+import InboxFeed from '@/components/inbox/InboxFeed.vue';
+
+const currentView = ref<'list' | 'board'>('board');
+const showCompleted = ref(false);
+
+const tasksStore = useTasksStore();
+
+const refreshAll = async () => {
+  await tasksStore.fetchTasks();
+};
 </script>

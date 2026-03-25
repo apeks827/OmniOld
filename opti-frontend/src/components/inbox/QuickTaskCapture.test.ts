@@ -49,7 +49,7 @@ describe('QuickTaskCapture', () => {
     // Mock successful API calls
     mockInboxApi.captureTask.mockResolvedValue({ data: { id: 'test-id' }, error: null })
     mockInboxApi.enrichItem.mockResolvedValue({ data: null, error: null })
-    mockInboxApi.materializeItem.mockResolvedValue({ data: null, error: null })
+    mockInboxApi.materializeItem.mockResolvedValue({ data: { task_id: 'task-123' }, error: null })
 
     const wrapper = mount(QuickTaskCapture)
     
@@ -67,7 +67,7 @@ describe('QuickTaskCapture', () => {
     // Check API calls were made in sequence
     expect(mockInboxApi.captureTask).toHaveBeenCalledWith('Test task')
     expect(mockInboxApi.enrichItem).toHaveBeenCalledWith('test-id')
-    expect(mockInboxApi.materializeItem).toHaveBeenCalledWith('test-id')
+    expect(mockInboxApi.materializeItem).toHaveBeenCalledWith('test-id', {})
 
     // Check status messages
     expect(wrapper.find('.status-message').text()).toContain('Task created!')
@@ -113,7 +113,7 @@ describe('QuickTaskCapture', () => {
     expect(mockInboxApi.materializeItem).not.toHaveBeenCalled()
   })
 
-  it('handles materialize failure', async () => {
+  it('handles materialize failure gracefully', async () => {
     const mockError: ApiError = {
       code: 'materialize_failed',
       message: 'Failed to create task',
@@ -130,10 +130,12 @@ describe('QuickTaskCapture', () => {
     await input.setValue('Test task')
     await wrapper.find('.submit-button').trigger('click')
 
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => setTimeout(resolve, 100)) // Wait for the partial-success message
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.find('.error-message').text()).toContain('Failed: Failed to create task')
+    // With the new graceful failure, it should show a success-like message instead of error
+    expect(wrapper.find('.status-message').text()).toContain('Saved to inbox for review')
+    expect(wrapper.find('.error-message').exists()).toBe(false)
   })
 
   it('submits on enter key', async () => {
@@ -164,6 +166,7 @@ describe('QuickTaskCapture', () => {
     // Wait for the success timeout
     await new Promise(resolve => setTimeout(resolve, 1600))
     
-    expect(wrapper.find('.task-input').element.value).toBe('')
+    const inputElement = wrapper.find('.task-input').element as HTMLInputElement
+    expect(inputElement.value).toBe('')
   })
 })

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from opti.api.deps import get_task_service
 from opti.domains.tasks.models import Task, TaskStatus, TaskPriority
-from opti.domains.tasks.schemas import TaskCreate, TaskListResponse, TaskResponse, TaskUpdate
+from opti.domains.tasks.schemas import TaskCreate, TaskListResponse, TaskResponse, TaskUpdate, TaskStatusUpdate
 from opti.domains.tasks.service import TaskService
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -166,3 +166,27 @@ async def delete_task(
     """Delete task by ID."""
     await service.delete_task(task_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch(
+    "/{task_id}/status",
+    response_model=TaskResponse,
+    summary="Update task status",
+    description="Update the status of a task (for Kanban drag-and-drop).",
+    responses={
+        200: {"description": "Task status updated successfully"},
+        404: {"description": "Task not found"},
+        422: {"description": "Invalid status data"}
+    }
+)
+async def update_task_status(
+    task_id: str,
+    payload: TaskStatusUpdate,
+    service: TaskService = Depends(get_task_service),
+) -> TaskResponse:
+    """Update task status."""
+    task = await service.update_task_status(
+        task_id=task_id,
+        status=payload.status,
+    )
+    return _to_task_response(task)

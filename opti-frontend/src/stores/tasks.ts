@@ -202,6 +202,43 @@ export const useTasksStore = defineStore('tasks', () => {
     }
   };
 
+  const updateTaskStatus = async (taskId: string, status: Task['status']) => {
+    loading.value = true;
+    error.value = null;
+
+    try {
+      const { data, error: apiError } = await tasksApi.updateTaskStatus(taskId, status);
+      
+      if (apiError) {
+        error.value = apiError;
+        return null;
+      }
+
+      if (data) {
+        // Update the task in the list
+        const index = tasks.value.findIndex(t => t.id === taskId);
+        if (index !== -1) {
+          tasks.value[index] = data;
+        }
+        
+        // Update current task if it's the same
+        if (currentTask.value && currentTask.value.id === taskId) {
+          currentTask.value = data;
+        }
+        
+        return data;
+      }
+    } catch (err) {
+      error.value = {
+        code: 'unexpected_error',
+        message: 'Failed to update task status',
+        details: {}
+      };
+    } finally {
+      loading.value = false;
+    }
+  };
+
   // Reset error
   const clearError = () => {
     error.value = null;
@@ -236,6 +273,7 @@ export const useTasksStore = defineStore('tasks', () => {
     updateTask,
     completeTask,
     deleteTask,
+    updateTaskStatus,
     clearError,
     reset
   };

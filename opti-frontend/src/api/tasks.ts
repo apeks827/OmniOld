@@ -85,5 +85,17 @@ export const tasksApi = {
     } catch (error) {
       return { success: false, error: toApiError(error) };
     }
+  },
+
+  /**
+   * Update task status (for Kanban drag-and-drop)
+   */
+  async updateTaskStatus(taskId: string, status: Task['status']): Promise<{ data: Task | null; error: ApiError | null }> {
+    try {
+      const response = await apiClient.patch<Task>(`/api/v1/tasks/${taskId}/status`, { status });
+      return { data: response.data, error: null };
+    } catch (error) {
+      return { data: null, error: toApiError(error) };
+    }
   }
 };

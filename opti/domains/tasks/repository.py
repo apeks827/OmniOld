@@ -91,7 +91,7 @@ class TaskRepository:
         try:
             query = """
                 SELECT id, title, description, status, priority, due_date, 
-                       completed_at, created_at, updated_at
+                       completed_at, created_at, updated_at, inbox_item_id
                 FROM tasks
                 WHERE id = ?
             """
@@ -178,7 +178,7 @@ class TaskRepository:
                 UPDATE tasks 
                 SET {', '.join(updates)} 
                 WHERE id = ?
-                RETURNING id, title, description, status, priority, due_date, completed_at, created_at, updated_at
+                RETURNING id, title, description, status, priority, due_date, completed_at, created_at, updated_at, inbox_item_id
             """
             
             cursor = await self.connection.execute(query, params)
@@ -202,7 +202,7 @@ class TaskRepository:
                 UPDATE tasks 
                 SET status = ?, completed_at = ?, updated_at = ?
                 WHERE id = ?
-                RETURNING id, title, description, status, priority, due_date, completed_at, created_at, updated_at
+                RETURNING id, title, description, status, priority, due_date, completed_at, created_at, updated_at, inbox_item_id
             """
             params = [TaskStatus.COMPLETED.value, now, now, task_id]
             

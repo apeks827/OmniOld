@@ -1,12 +1,36 @@
 """API endpoints for inbox operations."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from opti.domains.inbox.schemas import InboxCaptureRequest, InboxCaptureResponse
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from opti.domains.inbox.models import InboxItem, InboxItemStatus
+from opti.domains.inbox.schemas import (
+    InboxCaptureRequest, 
+    InboxCaptureResponse, 
+    InboxItemResponse, 
+    InboxListResponse, 
+    MaterializeRequest, 
+    MaterializeResponse
+)
 from opti.domains.inbox.service import InboxService
-from opti.api.deps import get_inbox_service
+from opti.domains.tasks.service import TaskService
+from opti.domains.tasks.repository import TaskRepository
+from opti.api.deps import get_inbox_service, get_task_repository
 from opti.core.errors import ValidationError
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
+
+
+def _to_inbox_item_response(item: InboxItem) -> InboxItemResponse:
+    return InboxItemResponse(
+        id=item.id,
+        text=item.text,
+        source=item.source,
+        status=item.status.value,
+        task_draft_json=item.task_draft_json,
+        created_at=item.created_at,
+        updated_at=item.updated_at
+    )
+
 
 @router.post(
     "/capture",
@@ -30,7 +54,7 @@ async def capture_inbox_item(
             source="web_ui_capture"
         )
         return InboxCaptureResponse(
-            capture_id=item.id,
+            id=item.id,
             status=item.status.value
         )
     except ValidationError as e:
@@ -44,6 +68,55 @@ async def capture_inbox_item(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred while capturing the inbox item.",
         )
+
+
+@router.get(
+    "",
+    response_model=InboxListResponse,
+    summary="List inbox items",
+    description="Retrieve a paginated list of inbox items with optional filtering by status.",
+    responses={
+        200: {"description": "Successful inbox list response"},
+        422: {"description": "Invalid query parameters"}
+    }
+)
+async def list_inbox_items(
+    status: Optional[InboxItemStatus] = Query(
+        None, 
+        description="Filter inbox items by status",
+        examples=["captured", "enriched"]
+    ),
+    limit: int = Query(default=100, ge=1, le=1000, description="Page size limit (1-1000)"),
+    offset: int = Query(default=0, ge=0, description="Page offset (0-based)"),
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> InboxListResponse:
+    """Get paginated list of inbox items."""
+    items, total = await inbox_service.list_items(status=status, limit=limit, offset=offset)
+    return InboxListResponse(
+        items=[_to_inbox_item_response(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/{item_id}", 
+    response_model=InboxItemResponse,
+    summary="Get inbox item",
+    description="Retrieve a specific inbox item by ID.",
+    responses={
+        200: {"description": "Inbox item found"},
+        404: {"description": "Inbox item not found"}
+    }
+)
+async def get_inbox_item(
+    item_id: str,
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> InboxItemResponse:
+    """Get inbox item by ID."""
+    item = await inbox_service.get_item(item_id)
+    return _to_inbox_item_response(item)
 
 
 @router.post(
@@ -65,7 +138,7 @@ async def enrich_inbox_item(
     try:
         item = await inbox_service.enrich_item(item_id)
         return InboxCaptureResponse(
-            capture_id=item.id,
+            id=item.id,
             status=item.status.value
         )
     except Exception as e:
@@ -73,4 +146,50 @@ async def enrich_inbox_item(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred while enriching the inbox item.",
+        )
+
+
+@router.post(
+    "/{item_id}/materialize",
+    response_model=MaterializeResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Materialize inbox item into task",
+    description="Converts an enriched inbox item into a task and marks the inbox item as materialized.",
+    responses={
+        201: {"description": "Task created successfully from inbox item"},
+        404: {"description": "Inbox item not found"},
+        422: {"description": "Invalid materialize data"}
+    }
+)
+async def materialize_inbox_item(
+    item_id: str,
+    request: MaterializeRequest,
+    inbox_service: InboxService = Depends(get_inbox_service),
+    task_repo: TaskRepository = Depends(get_task_repository),
+) -> MaterializeResponse:
+    """
+    Materialize an inbox item into a task.
+    
+    This endpoint converts an enriched inbox item into a task using the provided overrides
+    (or the enriched data if no overrides provided) and updates the inbox item status to materialized.
+    """
+    try:
+        task_service = TaskService(task_repo)
+        task = await inbox_service.materialize_item(
+            item_id=item_id,
+            title=request.title,
+            description=request.description,
+            priority=request.priority,
+            due_date=request.due_date
+        )
+        return MaterializeResponse(
+            task_id=task.id,
+            inbox_item_id=item_id,
+            status="materialized"
+        )
+    except Exception as e:
+        # Generic error handler for unexpected issues
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An unexpected error occurred while materializing the inbox item: {str(e)}",
         )
