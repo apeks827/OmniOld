@@ -7,7 +7,10 @@ from opti.core.db import get_db_connection
 from opti.domains.suggestions.service import PlanExplanationService
 from opti.domains.suggestions.repository import SuggestionsRepository
 from opti.domains.tasks.repository import TaskRepository
+from opti.domains.tasks.service import TaskService
 from opti.domains.calendar.repository import CalendarRepository
+from opti.domains.suggestions.task_candidate_service import TaskCandidateService
+from opti.core.errors import NotFoundError
 from opti.core.llm_service import LLMService
 
 router = APIRouter(prefix="/suggestions", tags=["suggestions"])
@@ -170,27 +173,50 @@ async def update_task_candidate_status(
 ):
     """
     Update the status of a task candidate.
-    
-    Args:
-        candidate_id: Candidate UUID
-        status: New status (pending, accepted, dismissed)
-        
-    Returns:
-        Success message
+
+    Explicit acceptance semantics:
+    - accepted => materialize exactly one real task through the task domain service
+    - pending/dismissed => status-only lifecycle update
     """
     try:
         from opti.domains.suggestions.models import SuggestionStatus
-        
+
         suggestions_repo = SuggestionsRepository(db)
-        await suggestions_repo.update_task_candidate_status(
-            candidate_id, 
-            SuggestionStatus(status)
-        )
-        
+        desired_status = SuggestionStatus(status)
+
+        if desired_status == SuggestionStatus.ACCEPTED:
+            task_service = TaskService(TaskRepository(db))
+            materialization_service = TaskCandidateService(
+                suggestions_repository=suggestions_repo,
+                task_service=task_service,
+            )
+            result = await materialization_service.accept_and_materialize(candidate_id)
+            return {
+                "message": "Task candidate accepted and materialized successfully",
+                "candidate": {
+                    "id": result.candidate.id,
+                    "review_id": result.candidate.review_id,
+                    "text": result.candidate.text,
+                    "priority": result.candidate.priority.value,
+                    "reason_summary": result.candidate.reason_summary,
+                    "status": result.candidate.status.value,
+                    "materialized_task_id": result.candidate.materialized_task_id,
+                    "created_at": result.candidate.created_at.isoformat(),
+                },
+                "task_id": result.task_id,
+                "task_created": result.task_created,
+            }
+
+        await suggestions_repo.update_task_candidate_status(candidate_id, desired_status)
         return {"message": "Status updated successfully"}
-        
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid status value")
+
+    except ValueError as e:
+        detail = str(e)
+        if detail == "Invalid status value":
+            raise HTTPException(status_code=400, detail=detail)
+        raise HTTPException(status_code=409, detail=detail)
+    except NotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to update status: {str(e)}")
 
@@ -287,6 +313,7 @@ async def list_task_candidates_by_review(
                 "priority": tc.priority.value,
                 "reason_summary": tc.reason_summary,
                 "status": tc.status.value,
+                "materialized_task_id": tc.materialized_task_id,
                 "created_at": tc.created_at.isoformat()
             }
             for tc in candidates

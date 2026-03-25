@@ -16,9 +16,10 @@ from opti.domains.suggestions.models import (
     TaskPriority,
 )
 from opti.domains.suggestions.repository import SuggestionsRepository
+from opti.domains.tasks.repository import TaskRepository
 
 
-async def _seed_review_with_candidates(async_client: AsyncClient) -> str:
+async def _seed_review_with_candidates(async_client: AsyncClient) -> tuple[str, str, str]:
     del async_client
     repository = SuggestionsRepository(get_db().get_connection())
     review_id = str(uuid4())
@@ -57,9 +58,12 @@ async def _seed_review_with_candidates(async_client: AsyncClient) -> str:
         )
     )
 
+    pending_task_candidate_id = str(uuid4())
+    dismissed_task_candidate_id = str(uuid4())
+
     await repository.create_task_candidate(
         TaskCandidate(
-            id=str(uuid4()),
+            id=pending_task_candidate_id,
             review_id=review_id,
             text="Подготовить облегчённую версию отчёта",
             priority=TaskPriority.HIGH,
@@ -69,7 +73,7 @@ async def _seed_review_with_candidates(async_client: AsyncClient) -> str:
     )
     await repository.create_task_candidate(
         TaskCandidate(
-            id=str(uuid4()),
+            id=dismissed_task_candidate_id,
             review_id=review_id,
             text="Перенести несрочные задачи",
             priority=TaskPriority.MEDIUM,
@@ -78,13 +82,13 @@ async def _seed_review_with_candidates(async_client: AsyncClient) -> str:
         )
     )
 
-    return review_id
+    return review_id, pending_task_candidate_id, dismissed_task_candidate_id
 
 
 @pytest.mark.asyncio
 async def test_list_adaptation_candidates_by_review(async_client: AsyncClient):
     """The review-scoped adaptation candidates endpoint should return all candidates."""
-    review_id = await _seed_review_with_candidates(async_client)
+    review_id, _, _ = await _seed_review_with_candidates(async_client)
 
     response = await async_client.get(
         f"/api/v1/suggestions/reviews/{review_id}/adaptation-candidates"
@@ -99,7 +103,7 @@ async def test_list_adaptation_candidates_by_review(async_client: AsyncClient):
 @pytest.mark.asyncio
 async def test_list_adaptation_candidates_by_review_filters_status(async_client: AsyncClient):
     """The review-scoped adaptation endpoint should support status filtering."""
-    review_id = await _seed_review_with_candidates(async_client)
+    review_id, _, _ = await _seed_review_with_candidates(async_client)
 
     response = await async_client.get(
         f"/api/v1/suggestions/reviews/{review_id}/adaptation-candidates?status=pending"
@@ -115,7 +119,7 @@ async def test_list_adaptation_candidates_by_review_filters_status(async_client:
 @pytest.mark.asyncio
 async def test_list_task_candidates_by_review(async_client: AsyncClient):
     """The review-scoped task candidates endpoint should return all task candidates."""
-    review_id = await _seed_review_with_candidates(async_client)
+    review_id, _, _ = await _seed_review_with_candidates(async_client)
 
     response = await async_client.get(f"/api/v1/suggestions/reviews/{review_id}/task-candidates")
 
@@ -123,12 +127,13 @@ async def test_list_task_candidates_by_review(async_client: AsyncClient):
     data = response.json()
     assert len(data) == 2
     assert {item["status"] for item in data} == {"pending", "dismissed"}
+    assert all("materialized_task_id" in item for item in data)
 
 
 @pytest.mark.asyncio
 async def test_list_task_candidates_by_review_filters_status(async_client: AsyncClient):
     """The review-scoped task endpoint should support status filtering."""
-    review_id = await _seed_review_with_candidates(async_client)
+    review_id, _, _ = await _seed_review_with_candidates(async_client)
 
     response = await async_client.get(
         f"/api/v1/suggestions/reviews/{review_id}/task-candidates?status=pending"
@@ -139,6 +144,74 @@ async def test_list_task_candidates_by_review_filters_status(async_client: Async
     assert len(data) == 1
     assert data[0]["status"] == "pending"
     assert data[0]["priority"] == "high"
+    assert data[0]["materialized_task_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_accepting_task_candidate_materializes_real_task(async_client: AsyncClient):
+    """Accepting a task candidate should create a real task and persist the linkage."""
+    review_id, pending_candidate_id, _ = await _seed_review_with_candidates(async_client)
+    del review_id
+
+    response = await async_client.patch(
+        f"/api/v1/suggestions/task-candidates/{pending_candidate_id}/status?status=accepted"
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["task_created"] is True
+    assert data["candidate"]["id"] == pending_candidate_id
+    assert data["candidate"]["status"] == "accepted"
+    assert data["candidate"]["materialized_task_id"] == data["task_id"]
+
+    task_repository = TaskRepository(get_db().get_connection())
+    task = await task_repository.get_task_by_id(data["task_id"])
+    assert task.title == "Подготовить облегчённую версию отчёта"
+    assert task.description == "Нужен реалистичный следующий шаг"
+    assert task.priority.value == "high"
+
+    suggestions_repository = SuggestionsRepository(get_db().get_connection())
+    candidate = await suggestions_repository.get_task_candidate_by_id(pending_candidate_id)
+    assert candidate is not None
+    assert candidate.status == SuggestionStatus.ACCEPTED
+    assert candidate.materialized_task_id == task.id
+
+
+@pytest.mark.asyncio
+async def test_accepting_task_candidate_is_idempotent(async_client: AsyncClient):
+    """Re-accepting an already materialized candidate should not create a duplicate task."""
+    _, pending_candidate_id, _ = await _seed_review_with_candidates(async_client)
+
+    first_response = await async_client.patch(
+        f"/api/v1/suggestions/task-candidates/{pending_candidate_id}/status?status=accepted"
+    )
+    second_response = await async_client.patch(
+        f"/api/v1/suggestions/task-candidates/{pending_candidate_id}/status?status=accepted"
+    )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+
+    first_data = first_response.json()
+    second_data = second_response.json()
+
+    assert first_data["task_created"] is True
+    assert second_data["task_created"] is False
+    assert second_data["task_id"] == first_data["task_id"]
+    assert second_data["candidate"]["materialized_task_id"] == first_data["task_id"]
+
+
+@pytest.mark.asyncio
+async def test_dismissed_task_candidate_cannot_be_accepted(async_client: AsyncClient):
+    """Dismissed task candidates should not silently materialize on acceptance attempts."""
+    _, _, dismissed_candidate_id = await _seed_review_with_candidates(async_client)
+
+    response = await async_client.patch(
+        f"/api/v1/suggestions/task-candidates/{dismissed_candidate_id}/status?status=accepted"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Dismissed task candidate cannot be accepted"
 
 
 @pytest.mark.asyncio
@@ -160,7 +233,7 @@ async def test_review_scoped_candidate_endpoints_return_404_for_missing_review(a
 @pytest.mark.asyncio
 async def test_review_scoped_candidate_endpoints_validate_status(async_client: AsyncClient):
     """Review-scoped candidate endpoints should reject invalid status filters."""
-    review_id = await _seed_review_with_candidates(async_client)
+    review_id, _, _ = await _seed_review_with_candidates(async_client)
 
     adaptation_response = await async_client.get(
         f"/api/v1/suggestions/reviews/{review_id}/adaptation-candidates?status=wrong"

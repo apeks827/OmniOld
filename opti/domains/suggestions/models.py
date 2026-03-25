@@ -72,4 +72,13 @@ class TaskCandidate(BaseModel):
     priority: TaskPriority = TaskPriority.MEDIUM
     reason_summary: str
     status: SuggestionStatus = SuggestionStatus.PENDING
+    materialized_task_id: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.now)
+
+
+class MaterializedTaskCandidateResult(BaseModel):
+    """Result of explicitly accepting/materializing a task candidate."""
+
+    candidate: TaskCandidate
+    task_id: str
+    task_created: bool

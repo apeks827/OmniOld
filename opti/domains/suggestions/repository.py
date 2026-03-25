@@ -207,6 +207,7 @@ class SuggestionsRepository:
             priority=TaskPriority(row["priority"]),
             reason_summary=row["reason_summary"],
             status=SuggestionStatus(row["status"]),
+            materialized_task_id=row["materialized_task_id"],
             created_at=_from_iso(row["created_at"]) or datetime.now()
         )
 
@@ -215,9 +216,9 @@ class SuggestionsRepository:
             query = """
                 INSERT INTO task_candidates (
                     id, review_id, text, priority,
-                    reason_summary, status, created_at
+                    reason_summary, status, materialized_task_id, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """
             params = [
                 candidate.id,
@@ -226,6 +227,7 @@ class SuggestionsRepository:
                 candidate.priority.value,
                 candidate.reason_summary,
                 candidate.status.value,
+                candidate.materialized_task_id,
                 _to_iso(candidate.created_at)
             ]
             
@@ -270,3 +272,40 @@ class SuggestionsRepository:
             raise
         except Exception as e:
             raise DatabaseError(f"Failed to update task candidate status: {e}")
+
+    async def get_task_candidate_by_id(self, candidate_id: str) -> Optional[TaskCandidate]:
+        """Get a task candidate by ID."""
+        try:
+            query = "SELECT * FROM task_candidates WHERE id = ?"
+            self.connection.row_factory = aiosqlite.Row
+            cursor = await self.connection.execute(query, (candidate_id,))
+            row = await cursor.fetchone()
+            
+            if not row:
+                return None
+                
+            return self._row_to_task_candidate(row)
+        except Exception as e:
+            raise DatabaseError(f"Failed to get task candidate: {e}")
+
+    async def update_task_candidate_materialization(
+        self, 
+        candidate_id: str, 
+        status: SuggestionStatus,
+        materialized_task_id: Optional[str]
+    ) -> None:
+        """Update task candidate status and materialized_task_id atomically."""
+        try:
+            query = "UPDATE task_candidates SET status = ?, materialized_task_id = ? WHERE id = ?"
+            cursor = await self.connection.execute(
+                query, 
+                (status.value, materialized_task_id, candidate_id)
+            )
+            await self.connection.commit()
+            
+            if cursor.rowcount == 0:
+                raise NotFoundError(f"Task candidate not found", {"candidate_id": candidate_id})
+        except NotFoundError:
+            raise
+        except Exception as e:
+            raise DatabaseError(f"Failed to update task candidate materialization: {e}")
