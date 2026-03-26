@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict, field_validator
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Any
 from opti.domains.tasks.models import TaskPriority
 
 
@@ -109,3 +109,57 @@ class MaterializeResponse(BaseModel):
     task_id: str = Field(..., description="ID of the newly created task")
     inbox_item_id: str = Field(..., description="ID of the source inbox item")
     status: str = Field(..., description="Status of the inbox item (should be materialized)")
+
+
+class BulkDeleteRequest(BaseModel):
+    """Request schema for bulk deletion of inbox items."""
+    item_ids: List[str] = Field(
+        ..., 
+        min_items=1,
+        max_items=100,
+        description="List of inbox item IDs to delete",
+        examples=[["uuid1", "uuid2", "uuid3"]]
+    )
+
+
+class BulkMaterializeRequest(BaseModel):
+    """Request schema for bulk materialization of inbox items."""
+    item_ids: List[str] = Field(
+        ..., 
+        min_items=1,
+        max_items=100,
+        description="List of inbox item IDs to materialize",
+        examples=[["uuid1", "uuid2", "uuid3"]]
+    )
+
+
+class BulkEnrichRequest(BaseModel):
+    """Request schema for bulk enrichment of inbox items."""
+    item_ids: List[str] = Field(
+        ..., 
+        min_items=1,
+        max_items=100,
+        description="List of inbox item IDs to enrich",
+        examples=[["uuid1", "uuid2", "uuid3"]]
+    )
+
+
+class BulkDeleteResponse(BaseModel):
+    """Response schema for bulk deletion of inbox items."""
+    deleted: List[str] = Field(..., description="IDs of successfully deleted items")
+    failed: List[Dict[str, str]] = Field(default_factory=list, description="List of failed deletions with error details")
+    summary: Dict[str, int] = Field(..., description="Summary of results: total, succeeded, failed")
+
+
+class BulkMaterializeResponse(BaseModel):
+    """Response schema for bulk materialization of inbox items."""
+    materialized: List[Dict[str, str]] = Field(..., description="List of successfully materialized items with inbox_id and task_id")
+    failed: List[Dict[str, str]] = Field(default_factory=list, description="List of failed materializations with error details")
+    summary: Dict[str, int] = Field(..., description="Summary of results: total, succeeded, failed")
+
+
+class BulkEnrichResponse(BaseModel):
+    """Response schema for bulk enrichment of inbox items."""
+    enriched: List[Dict[str, Any]] = Field(..., description="List of successfully enriched items with updated data")
+    failed: List[Dict[str, str]] = Field(default_factory=list, description="List of failed enrichments with error details")
+    summary: Dict[str, int] = Field(..., description="Summary of results: total, succeeded, failed")

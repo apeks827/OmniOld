@@ -21,7 +21,20 @@ export const ru = {
     errorTitle: "Не удалось загрузить входящие",
     errorDismiss: "Закрыть",
     emptyTitle: "Всё разобрано!",
-    emptyDescription: "Входящие пусты. Добавьте новую идею через строку быстрого ввода."
+    emptyDescription: "Входящие пусты. Добавьте новую идею через строку быстрого ввода.",
+    badges: {
+      ai: "AI",
+      fallback: "Fallback"
+    },
+    bulkActions: {
+      reEnrich: "Переобогатить",
+      deleteSelected: "Удалить выбранные",
+      materializeSelected: "Создать задачи из выбранных",
+      reEnrichSelected: "Переобогатить выбранные",
+      confirmDelete: "Удалить {count} выбранных элементов? Это действие нельзя отменить.",
+      confirmMaterialize: "Создать задачи из {count} выбранных элементов?",
+      confirmReEnrich: "Переобогатить {count} выбранных элементов?"
+    }
   },
   tasks: {
     boardTitle: "Доска задач",
@@ -126,7 +139,9 @@ export const ru = {
     errorOccurred: "Произошла ошибка",
     tryAgain: "Попробовать снова",
     contactSupport: "Обратитесь в поддержку",
-    viewAll: "Смотреть все"
+    viewAll: "Смотреть все",
+    selected: "выбрано",
+    deselect: "Снять выделение"
   },
   validation: {
     required: "Обязательное поле",

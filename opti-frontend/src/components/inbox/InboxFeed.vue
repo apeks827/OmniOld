@@ -73,8 +73,19 @@
         v-for="item in visibleItems"
         :key="item.id"
         class="px-6 py-4 hover:bg-gray-50 transition-colors group relative"
+        :class="{ 'ring-2 ring-blue-500': isSelected(item.id) }"
       >
         <div class="flex items-start gap-4">
+          <!-- Checkbox -->
+          <div class="flex-shrink-0 pt-1">
+            <input
+              type="checkbox"
+              :checked="isSelected(item.id)"
+              @change="toggleSelection(item.id)"
+              class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            />
+          </div>
+
           <!-- Status Indicator -->
           <div class="flex-shrink-0 pt-1">
             <div
@@ -101,13 +112,19 @@
                   <span class="text-xs text-gray-400">
                     {{ formatRelativeTime(item.created_at) }}
                   </span>
-                  <!-- Confidence Hint -->
+                  <!-- AI/Fallback badge -->
                   <span 
-                    v-if="parsedDraft(item)?.confidence?.score" 
-                    class="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
-                    :class="getConfidenceClass(parsedDraft(item).confidence.score)"
+                    v-if="isAIEnriched(item)" 
+                    class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium"
+                    :class="getConfidenceClass(parsedDraft(item)?.confidence?.score)"
                   >
-                    AI: {{ Math.round(parsedDraft(item).confidence.score * 100) }}%
+                    <svg v-if="isAISource(item)" class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                      <path fill-rule="evenodd" d="M12.316 3.051a1 1 0 01.633 1.265l-4 12a1 1 0 11-1.898-.632l4-12a1 1 0 011.265-.633zM5.707 6.293a1 1 0 010 1.414L3.414 10l2.293 2.293a1 1 0 11-1.414 1.414l-3-3a1 1 0 010-1.414l3-3a1 1 0 011.414 0zm8.586 0a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 10l-2.293-2.293a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                    <svg v-else class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                      <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+                    </svg>
+                    {{ isAISource(item) ? t.inbox.badges.ai : t.inbox.badges.fallback }}
                   </span>
                 </div>
                 
@@ -147,6 +164,18 @@
 
                 <!-- Action Buttons -->
                 <div class="flex items-center gap-2 mt-4">
+                  <!-- Re-enrich button -->
+                  <button
+                    v-if="item.status === 'captured' || item.status === 'failed' || item.status === 'enriched'"
+                    @click.stop="reEnrichItem(item.id)"
+                    class="px-2.5 py-1.5 text-xs font-medium bg-purple-100 text-purple-700 rounded hover:bg-purple-200 transition-colors flex items-center gap-1"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    {{ t.inbox.bulkActions.reEnrich }}
+                  </button>
+
                   <!-- Primary One-Click Action -->
                   <button
                     v-if="item.status === 'enriched'"
@@ -206,6 +235,44 @@
       </div>
     </div>
 
+    <!-- Bulk Action Bar -->
+    <div 
+      v-if="selectedCount > 0" 
+      class="px-6 py-3 bg-blue-50 border-t border-blue-100 flex items-center justify-between"
+    >
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-medium text-blue-800">
+          {{ selectedCount }} {{ t.inbox.itemCount[selectedCount === 1 ? 'singular' : 'plural'] }} {{ t.common.selected }}
+        </span>
+        <button
+          @click="clearSelection"
+          class="text-xs text-blue-600 hover:text-blue-800 font-medium"
+        >
+          {{ t.common.deselect }}
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          @click="confirmAndBulkReEnrich"
+          class="px-3 py-1.5 text-xs font-medium bg-purple-100 text-purple-700 rounded hover:bg-purple-200 transition-colors"
+        >
+          {{ t.inbox.bulkActions.reEnrichSelected }}
+        </button>
+        <button
+          @click="confirmAndBulkMaterialize"
+          class="px-3 py-1.5 text-xs font-medium bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+        >
+          {{ t.inbox.bulkActions.materializeSelected }}
+        </button>
+        <button
+          @click="confirmAndBulkDelete"
+          class="px-3 py-1.5 text-xs font-medium bg-red-100 text-red-700 rounded hover:bg-red-200 transition-colors"
+        >
+          {{ t.inbox.bulkActions.deleteSelected }}
+        </button>
+      </div>
+    </div>
+
     <!-- Materialize Modal -->
     <MaterializeModal
       :visible="showMaterializeModal"
@@ -232,7 +299,7 @@ const inboxStore = useInboxStore();
 const { t } = useLanguage();
 
 // Store state
-const { loading, error, items } = storeToRefs(inboxStore);
+const { loading, error, items, selectedCount } = storeToRefs(inboxStore);
 
 // Local state
 const showMaterializeModal = ref(false);
@@ -240,7 +307,6 @@ const selectedItem = ref<InboxItem | null>(null);
 
 // Computed
 const visibleItems = computed(() => {
-  // Discarded items are excluded by backend, but we filter any that might remain in state
   return items.value.filter(item => 
     item.status !== 'materialized' && 
     item.status !== 'auto_materialized' && 
@@ -266,7 +332,6 @@ const clearError = () => {
 const enrichItem = async (id: string) => {
   try {
     await inboxStore.enrichItem(id);
-    // Refresh the item after a short delay
     setTimeout(() => {
       inboxStore.refreshItem(id);
     }, 1500);
@@ -275,9 +340,19 @@ const enrichItem = async (id: string) => {
   }
 };
 
+const reEnrichItem = async (id: string) => {
+  try {
+    await inboxStore.reEnrichItem(id);
+    setTimeout(() => {
+      inboxStore.refreshItem(id);
+    }, 1500);
+  } catch (error) {
+    console.error('Failed to re-enrich item:', error);
+  }
+};
+
 const quickCreateTask = async (item: InboxItem) => {
   try {
-    // One-click create using enriched data without opening modal
     await inboxStore.materializeItem(item.id, {});
     emit('created');
     fetchInboxItems();
@@ -309,6 +384,60 @@ const closeMaterializeModal = () => {
 const handleTaskCreated = () => {
   fetchInboxItems();
   emit('created');
+};
+
+// Selection actions
+const isSelected = (id: string) => inboxStore.isSelected(id);
+const toggleSelection = (id: string) => inboxStore.toggleSelection(id);
+const clearSelection = () => inboxStore.clearSelection();
+
+// Bulk actions
+const confirmAndBulkDelete = async () => {
+  const ids = Array.from(inboxStore.selectedIds);
+  const count = ids.length;
+  const message = t.value.inbox.bulkActions.confirmDelete.replace('{count}', count.toString());
+  
+  if (confirm(message)) {
+    try {
+      await inboxStore.bulkDelete(ids);
+      fetchInboxItems();
+    } catch (error) {
+      console.error('Failed to bulk delete:', error);
+    }
+  }
+};
+
+const confirmAndBulkMaterialize = async () => {
+  const ids = Array.from(inboxStore.selectedIds);
+  const count = ids.length;
+  const message = t.value.inbox.bulkActions.confirmMaterialize.replace('{count}', count.toString());
+  
+  if (confirm(message)) {
+    try {
+      await inboxStore.bulkMaterialize(ids);
+      emit('created');
+      fetchInboxItems();
+    } catch (error) {
+      console.error('Failed to bulk materialize:', error);
+    }
+  }
+};
+
+const confirmAndBulkReEnrich = async () => {
+  const ids = Array.from(inboxStore.selectedIds);
+  const count = ids.length;
+  const message = t.value.inbox.bulkActions.confirmReEnrich.replace('{count}', count.toString());
+  
+  if (confirm(message)) {
+    try {
+      await inboxStore.bulkEnrich(ids);
+      setTimeout(() => {
+        fetchInboxItems();
+      }, 2000);
+    } catch (error) {
+      console.error('Failed to bulk re-enrich:', error);
+    }
+  }
 };
 
 // Helper functions
@@ -347,7 +476,19 @@ const parsedDraft = (item: InboxItem) => {
   }
 };
 
-const getConfidenceClass = (score: number) => {
+const isAIEnriched = (item: InboxItem): boolean => {
+  const draft = parsedDraft(item);
+  return !!(draft?.confidence?.score || draft?.metadata?.model);
+};
+
+const isAISource = (item: InboxItem): boolean => {
+  const draft = parsedDraft(item);
+  if (!draft?.metadata?.model) return false;
+  return draft.metadata.model !== 'deterministic-fallback';
+};
+
+const getConfidenceClass = (score: number | undefined) => {
+  if (!score) return 'bg-gray-100 text-gray-600';
   if (score >= 0.89) return 'bg-green-100 text-green-700';
   if (score >= 0.6) return 'bg-blue-100 text-blue-700';
   return 'bg-gray-100 text-gray-600';
@@ -397,7 +538,6 @@ const formatRelativeTime = (dateString: string): string => {
 onMounted(() => {
   fetchInboxItems();
   
-  // Poll for updates every 15 seconds
   pollInterval = window.setInterval(() => {
     if (!loading.value) {
       fetchInboxItems();

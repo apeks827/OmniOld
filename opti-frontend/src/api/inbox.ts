@@ -1,4 +1,9 @@
 import type { ApiError } from '@/types/api';
+import type {
+  BulkDeleteResponse,
+  BulkMaterializeResponse,
+  BulkEnrichResponse,
+} from '@/types/inbox';
 import apiClient, { toApiError } from '@/api/client';
 
 /**
@@ -47,6 +52,42 @@ export const inboxApi = {
   async discardItem(id: string): Promise<{ data: any | null; error: ApiError | null }> {
     try {
       const response = await apiClient.patch(`/api/v1/inbox/${id}/discard`);
+      return { data: response.data, error: null };
+    } catch (error) {
+      return { data: null, error: toApiError(error) };
+    }
+  },
+
+  /**
+   * Bulk delete inbox items
+   */
+  async bulkDelete(item_ids: string[]): Promise<{ data: BulkDeleteResponse | null; error: ApiError | null }> {
+    try {
+      const response = await apiClient.post<BulkDeleteResponse>('/api/v1/inbox/bulk/delete', { item_ids });
+      return { data: response.data, error: null };
+    } catch (error) {
+      return { data: null, error: toApiError(error) };
+    }
+  },
+
+  /**
+   * Bulk materialize inbox items
+   */
+  async bulkMaterialize(item_ids: string[]): Promise<{ data: BulkMaterializeResponse | null; error: ApiError | null }> {
+    try {
+      const response = await apiClient.post<BulkMaterializeResponse>('/api/v1/inbox/bulk/materialize', { item_ids });
+      return { data: response.data, error: null };
+    } catch (error) {
+      return { data: null, error: toApiError(error) };
+    }
+  },
+
+  /**
+   * Bulk enrich inbox items
+   */
+  async bulkEnrich(item_ids: string[]): Promise<{ data: BulkEnrichResponse | null; error: ApiError | null }> {
+    try {
+      const response = await apiClient.post<BulkEnrichResponse>('/api/v1/inbox/bulk/enrich', { item_ids });
       return { data: response.data, error: null };
     } catch (error) {
       return { data: null, error: toApiError(error) };

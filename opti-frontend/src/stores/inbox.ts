@@ -5,14 +5,20 @@ import apiClient from '@/api/client';
 
 interface InboxState {
   items: InboxItem[];
+  selectedIds: Set<string>;
   loading: boolean;
+  bulkActionInProgress: boolean;
+  bulkActionType: 'delete' | 'materialize' | 'enrich' | null;
   error: string | null;
 }
 
 export const useInboxStore = defineStore('inbox', {
   state: (): InboxState => ({
     items: [],
+    selectedIds: new Set<string>(),
     loading: false,
+    bulkActionInProgress: false,
+    bulkActionType: null,
     error: null
   }),
 
@@ -21,17 +27,26 @@ export const useInboxStore = defineStore('inbox', {
     enrichingItems: (state) => state.items.filter(item => item.status === 'enriching'),
     enrichedItems: (state) => state.items.filter(item => item.status === 'enriched'),
     materializedItems: (state) => state.items.filter(item => item.status === 'materialized' || item.status === 'auto_materialized'),
-    failedItems: (state) => state.items.filter(item => item.status === 'failed')
+    failedItems: (state) => state.items.filter(item => item.status === 'failed'),
+    selectedCount: (state) => state.selectedIds.size,
+    isSelected: (state) => (id: string) => state.selectedIds.has(id),
+    allVisibleSelected: (state) => {
+      const visibleItems = state.items.filter(item => item.status !== 'materialized' && item.status !== 'auto_materialized' && item.status !== 'discarded');
+      return visibleItems.length > 0 && visibleItems.every(item => state.selectedIds.has(item.id));
+    }
   },
 
   actions: {
     async fetchInboxItems() {
       this.loading = true;
       this.error = null;
-      
+
       try {
         const response = await apiClient.get('/api/v1/inbox');
         this.items = response.data.items || [];
+
+        const availableIds = new Set(this.items.map(item => item.id));
+        this.selectedIds = new Set([...this.selectedIds].filter(id => availableIds.has(id)));
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Failed to fetch inbox items';
         console.error('Error fetching inbox items:', error);
@@ -43,14 +58,13 @@ export const useInboxStore = defineStore('inbox', {
     async captureItem(text: string) {
       this.loading = true;
       this.error = null;
-      
+
       try {
         const result = await inboxApi.captureTask(text);
         if (result.error) {
           throw new Error(result.error.message || 'Capture failed');
         }
-        
-        // Add the new item to the list (optimistic update)
+
         if (result.data) {
           const newItem: InboxItem = {
             id: result.data.id,
@@ -75,21 +89,18 @@ export const useInboxStore = defineStore('inbox', {
     async enrichItem(id: string) {
       const itemIndex = this.items.findIndex(item => item.id === id);
       if (itemIndex === -1) return;
-      
-      // Optimistic update
+
       const originalStatus = this.items[itemIndex].status;
       this.items[itemIndex].status = 'enriching';
-      
+
       try {
         const result = await inboxApi.enrichItem(id);
         if (result.error) {
           throw new Error(result.error.message || 'Enrichment failed');
         }
-        
-        // Update item status to enriched
-        this.items[itemIndex].status = 'enriched';
+
+        await this.refreshItem(id);
       } catch (error) {
-        // Revert on error
         this.items[itemIndex].status = originalStatus;
         this.error = error instanceof Error ? error.message : 'Failed to enrich item';
         console.error('Error enriching item:', error);
@@ -97,18 +108,22 @@ export const useInboxStore = defineStore('inbox', {
       }
     },
 
+    async reEnrichItem(id: string) {
+      return this.enrichItem(id);
+    },
+
     async materializeItem(id: string, overrides: Record<string, any>) {
       const itemIndex = this.items.findIndex(item => item.id === id);
       if (itemIndex === -1) return;
-      
+
       try {
         const result = await inboxApi.materializeItem(id, overrides);
         if (result.error) {
           throw new Error(result.error.message || 'Materialization failed');
         }
-        
-        // Update item status to materialized
+
         this.items[itemIndex].status = 'materialized';
+        this.selectedIds.delete(id);
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Failed to materialize item';
         console.error('Error materializing item:', error);
@@ -119,15 +134,15 @@ export const useInboxStore = defineStore('inbox', {
     async discardItem(id: string) {
       const itemIndex = this.items.findIndex(item => item.id === id);
       if (itemIndex === -1) return;
-      
+
       try {
         const result = await inboxApi.discardItem(id);
         if (result.error) {
           throw new Error(result.error.message || 'Discard failed');
         }
-        
-        // Remove item from the list (since discarded items are filtered out by default)
+
         this.items.splice(itemIndex, 1);
+        this.selectedIds.delete(id);
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Failed to discard item';
         console.error('Error discarding item:', error);
@@ -137,12 +152,9 @@ export const useInboxStore = defineStore('inbox', {
 
     async refreshItem(id: string) {
       try {
-        const response = await fetch(`/api/v1/inbox/${id}`);
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        const updatedItem = await response.json();
-        
+        const response = await apiClient.get(`/api/v1/inbox/${id}`);
+        const updatedItem = response.data;
+
         const itemIndex = this.items.findIndex(item => item.id === id);
         if (itemIndex !== -1) {
           this.items[itemIndex] = updatedItem;
@@ -155,6 +167,132 @@ export const useInboxStore = defineStore('inbox', {
 
     clearError() {
       this.error = null;
+    },
+
+    toggleSelection(id: string) {
+      if (this.selectedIds.has(id)) {
+        this.selectedIds.delete(id);
+      } else {
+        this.selectedIds.add(id);
+      }
+      this.selectedIds = new Set(this.selectedIds);
+    },
+
+    selectAll() {
+      this.items.forEach(item => {
+        if (item.status !== 'materialized' && item.status !== 'auto_materialized' && item.status !== 'discarded') {
+          this.selectedIds.add(item.id);
+        }
+      });
+      this.selectedIds = new Set(this.selectedIds);
+    },
+
+    clearSelection() {
+      this.selectedIds = new Set();
+    },
+
+    async bulkDelete(ids: string[]) {
+      this.bulkActionInProgress = true;
+      this.bulkActionType = 'delete';
+      this.error = null;
+
+      try {
+        const result = await inboxApi.bulkDelete(ids);
+        if (result.error) {
+          throw new Error(result.error.message || 'Bulk delete failed');
+        }
+
+        if (result.data) {
+          this.items = this.items.filter(item => !result.data!.deleted.includes(item.id));
+          result.data.deleted.forEach(id => this.selectedIds.delete(id));
+          this.selectedIds = new Set(this.selectedIds);
+          return result.data;
+        }
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Failed to delete items';
+        console.error('Error in bulk delete:', error);
+        throw error;
+      } finally {
+        this.bulkActionInProgress = false;
+        this.bulkActionType = null;
+      }
+    },
+
+    async bulkMaterialize(ids: string[]) {
+      this.bulkActionInProgress = true;
+      this.bulkActionType = 'materialize';
+      this.error = null;
+
+      try {
+        const result = await inboxApi.bulkMaterialize(ids);
+        if (result.error) {
+          throw new Error(result.error.message || 'Bulk materialize failed');
+        }
+
+        if (result.data) {
+          const succeededIds = result.data.materialized.map(m => m.inbox_id);
+          this.items = this.items.filter(item => !succeededIds.includes(item.id));
+          succeededIds.forEach(id => this.selectedIds.delete(id));
+          this.selectedIds = new Set(this.selectedIds);
+          return result.data;
+        }
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Failed to materialize items';
+        console.error('Error in bulk materialize:', error);
+        throw error;
+      } finally {
+        this.bulkActionInProgress = false;
+        this.bulkActionType = null;
+      }
+    },
+
+    async bulkEnrich(ids: string[]) {
+      this.bulkActionInProgress = true;
+      this.bulkActionType = 'enrich';
+      this.error = null;
+
+      ids.forEach(id => {
+        const index = this.items.findIndex(item => item.id === id);
+        if (index !== -1) {
+          this.items[index].status = 'enriching';
+        }
+      });
+
+      try {
+        const result = await inboxApi.bulkEnrich(ids);
+        if (result.error) {
+          throw new Error(result.error.message || 'Bulk enrich failed');
+        }
+
+        if (result.data) {
+          result.data.enriched.forEach(enrichedItem => {
+            const itemIndex = this.items.findIndex(item => item.id === enrichedItem.id);
+            if (itemIndex !== -1) {
+              this.items[itemIndex].task_draft_json = JSON.stringify(enrichedItem.task_draft_json);
+              this.items[itemIndex].status = 'enriched';
+              this.items[itemIndex].updated_at = new Date().toISOString();
+            }
+          });
+
+          result.data.failed.forEach(failedItem => {
+            const itemIndex = this.items.findIndex(item => item.id === failedItem.id);
+            if (itemIndex !== -1) {
+              this.items[itemIndex].status = 'failed';
+            }
+          });
+
+          ids.forEach(id => this.selectedIds.delete(id));
+          this.selectedIds = new Set(this.selectedIds);
+          return result.data;
+        }
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Failed to enrich items';
+        console.error('Error in bulk enrich:', error);
+        throw error;
+      } finally {
+        this.bulkActionInProgress = false;
+        this.bulkActionType = null;
+      }
     }
   }
 });

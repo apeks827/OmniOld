@@ -23,7 +23,7 @@
         <div class="p-6 space-y-6">
           <!-- Original Text -->
           <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
               {{ t.materialize.originalText }}
             </label>
             <div class="p-3 bg-gray-50 rounded border text-sm text-gray-600">

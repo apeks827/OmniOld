@@ -23,7 +23,20 @@ export const en: Translations = {
     errorTitle: 'Failed to load inbox',
     errorDismiss: 'Dismiss',
     emptyTitle: 'All caught up!',
-    emptyDescription: 'Your inbox is empty. Capture a new idea using the quick capture bar.'
+    emptyDescription: 'Your inbox is empty. Capture a new idea using the quick capture bar.',
+    badges: {
+      ai: 'AI',
+      fallback: 'Fallback'
+    },
+    bulkActions: {
+      reEnrich: 'Re-enrich',
+      deleteSelected: 'Delete Selected',
+      materializeSelected: 'Materialize Selected',
+      reEnrichSelected: 'Re-enrich Selected',
+      confirmDelete: 'Delete {count} selected items? This cannot be undone.',
+      confirmMaterialize: 'Create tasks from {count} selected items?',
+      confirmReEnrich: 'Re-enrich {count} selected items?'
+    }
   },
   tasks: {
     boardTitle: 'Task Board',
@@ -128,7 +141,9 @@ export const en: Translations = {
     errorOccurred: 'An error occurred',
     tryAgain: 'Try again',
     contactSupport: 'Contact support',
-    viewAll: 'View all'
+    viewAll: 'View all',
+    selected: 'selected',
+    deselect: 'Clear selection'
   },
   validation: {
     required: 'This field is required',

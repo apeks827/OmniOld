@@ -10,7 +10,13 @@ from opti.domains.inbox.schemas import (
     InboxItemResponse, 
     InboxListResponse, 
     MaterializeRequest, 
-    MaterializeResponse
+    MaterializeResponse,
+    BulkDeleteRequest,
+    BulkMaterializeRequest,
+    BulkEnrichRequest,
+    BulkDeleteResponse,
+    BulkMaterializeResponse,
+    BulkEnrichResponse
 )
 from opti.domains.inbox.service import InboxService
 from opti.domains.tasks.repository import TaskRepository
@@ -265,4 +271,129 @@ async def delete_inbox_item(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"An unexpected error occurred while deleting the inbox item: {str(e)}",
+        )
+
+
+@router.post(
+    "/bulk/delete",
+    response_model=BulkDeleteResponse,
+    summary="Delete multiple inbox items",
+    description="Deletes multiple inbox items with partial failure handling."
+)
+async def bulk_delete_inbox_items(
+    request: BulkDeleteRequest,
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> BulkDeleteResponse:
+    """Delete multiple inbox items."""
+    try:
+        return await inbox_service.bulk_delete(request.item_ids)
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Bulk delete failed: {str(e)}",
+        )
+
+
+@router.post(
+    "/bulk/materialize",
+    response_model=BulkMaterializeResponse,
+    summary="Materialize multiple inbox items",
+    description="Materializes multiple inbox items into tasks with partial failure handling."
+)
+async def bulk_materialize_inbox_items(
+    request: BulkMaterializeRequest,
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> BulkMaterializeResponse:
+    """Materialize multiple inbox items into tasks."""
+    try:
+        return await inbox_service.bulk_materialize(request.item_ids)
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Bulk materialize failed: {str(e)}",
+        )
+
+
+@router.post(
+    "/bulk/enrich",
+    response_model=BulkEnrichResponse,
+    summary="Re-enrich multiple inbox items",
+    description="Re-enriches multiple inbox items with partial failure handling."
+)
+async def bulk_enrich_inbox_items(
+    request: BulkEnrichRequest,
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> BulkEnrichResponse:
+    """Re-enrich multiple inbox items."""
+    try:
+        return await inbox_service.bulk_enrich(request.item_ids)
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Bulk enrich failed: {str(e)}",
+        )
+
+
+@router.post(
+    "/bulk/materialize",
+    response_model=BulkMaterializeResponse,
+    summary="Materialize multiple inbox items",
+    description="Materializes multiple inbox items into tasks with partial failure handling."
+)
+async def bulk_materialize_inbox_items(
+    request: BulkMaterializeRequest,
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> BulkMaterializeResponse:
+    """Materialize multiple inbox items into tasks."""
+    try:
+        return await inbox_service.bulk_materialize_items(request.ids)
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Bulk materialize failed: {str(e)}",
+        )
+
+
+@router.post(
+    "/bulk/enrich",
+    response_model=BulkEnrichResponse,
+    summary="Re-enrich multiple inbox items",
+    description="Re-enriches multiple inbox items with partial failure handling."
+)
+async def bulk_enrich_inbox_items(
+    request: BulkEnrichRequest,
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> BulkEnrichResponse:
+    """Re-enrich multiple inbox items."""
+    try:
+        return await inbox_service.bulk_enrich_items(request.ids)
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Bulk enrich failed: {str(e)}",
         )

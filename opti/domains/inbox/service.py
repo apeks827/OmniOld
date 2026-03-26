@@ -1,6 +1,6 @@
 """Inbox service (business rules only)."""
 
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 import logging
 
@@ -271,3 +271,113 @@ class InboxService:
         logger.info(f"Item {item_id} marked as discarded")
         
         return updated_item
+
+    async def bulk_delete(self, item_ids: List[str]) -> Dict[str, Any]:
+        """Delete multiple inbox items with partial failure handling."""
+        if not item_ids:
+            raise ValidationError("item_ids cannot be empty")
+
+        deleted: List[str] = []
+        failed: List[Dict[str, str]] = []
+
+        for item_id in item_ids:
+            try:
+                await self.get_item(item_id)
+                await self.repository.connection.execute(
+                    "DELETE FROM inbox_items WHERE id = ?", (item_id,)
+                )
+                deleted.append(item_id)
+            except Exception as e:
+                failed.append({"id": item_id, "error": str(e)})
+
+        await self.repository.connection.commit()
+
+        return {
+            "deleted": deleted,
+            "failed": failed,
+            "summary": {
+                "total": len(item_ids),
+                "succeeded": len(deleted),
+                "failed": len(failed),
+            },
+        }
+
+    async def bulk_materialize(self, item_ids: List[str]) -> Dict[str, Any]:
+        """Materialize multiple inbox items with partial failure handling."""
+        if not item_ids:
+            raise ValidationError("item_ids cannot be empty")
+
+        materialized: List[Dict[str, str]] = []
+        failed: List[Dict[str, str]] = []
+
+        for item_id in item_ids:
+            try:
+                task = await self.materialize_item(item_id=item_id, is_auto_materialization=False)
+                materialized.append({
+                    "inbox_id": item_id,
+                    "task_id": task.id,
+                })
+            except Exception as e:
+                failed.append({"id": item_id, "error": str(e)})
+
+        return {
+            "materialized": materialized,
+            "failed": failed,
+            "summary": {
+                "total": len(item_ids),
+                "succeeded": len(materialized),
+                "failed": len(failed),
+            },
+        }
+
+    async def bulk_enrich(self, item_ids: List[str]) -> Dict[str, Any]:
+        """Enrich multiple inbox items with partial failure handling."""
+        if not item_ids:
+            raise ValidationError("item_ids cannot be empty")
+
+        enriched: List[Dict[str, Any]] = []
+        failed: List[Dict[str, str]] = []
+
+        for item_id in item_ids:
+            try:
+                item = await self.enrich_item(item_id)
+
+                parsed_draft = None
+                metadata: Dict[str, Any] = {}
+                if item.task_draft_json:
+                    try:
+                        parsed_draft = json.loads(item.task_draft_json)
+                        if isinstance(parsed_draft, dict):
+                            metadata = parsed_draft.get("metadata", {}) or {}
+                    except json.JSONDecodeError:
+                        parsed_draft = item.task_draft_json
+
+                enriched.append({
+                    "id": item.id,
+                    "task_draft_json": parsed_draft,
+                    "metadata": metadata,
+                })
+            except Exception as e:
+                failed.append({"id": item_id, "error": str(e)})
+
+        return {
+            "enriched": enriched,
+            "failed": failed,
+            "summary": {
+                "total": len(item_ids),
+                "succeeded": len(enriched),
+                "failed": len(failed),
+            },
+        }
+
+    async def bulk_delete_items(self, item_ids: List[str]) -> Dict[str, Any]:
+        """Backward-compatible alias for bulk_delete."""
+        return await self.bulk_delete(item_ids)
+
+    async def bulk_materialize_items(self, item_ids: List[str]) -> Dict[str, Any]:
+        """Backward-compatible alias for bulk_materialize."""
+        return await self.bulk_materialize(item_ids)
+
+    async def bulk_enrich_items(self, item_ids: List[str]) -> Dict[str, Any]:
+        """Backward-compatible alias for bulk_enrich."""
+        return await self.bulk_enrich(item_ids)
