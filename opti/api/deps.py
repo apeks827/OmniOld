@@ -109,6 +109,8 @@ async def get_explanation_repository(
 
 async def get_explanation_service(
     llm_service: LLMService = Depends(get_llm_service),
+    task_repo: TaskRepository = Depends(get_task_repository),
+    calendar_repo: CalendarRepository = Depends(get_calendar_repository),
 ) -> ExplanationService:
     """Get explanation service instance."""
-    return ExplanationService(llm_service)
+    return ExplanationService(llm_service, task_repo, calendar_repo)

@@ -89,6 +89,14 @@ async def daily_review_materialization_step_factory(connection: aiosqlite.Connec
                 except ValueError:
                     logger.warning(f"Invalid bottleneck type '{bottleneck_str}', using default")
 
+        # Process adaptive suggestions results
+        adaptive_suggestions_data = context.get("adaptive_suggestions", {})
+        if adaptive_suggestions_data:
+            proposal_summaries = adaptive_suggestions_data.get("proposal_summaries", [])
+            if proposal_summaries:
+                proposals_text = "; ".join(proposal_summaries[:3])
+                summary_parts.append(f"Proposals: {proposals_text}")
+
         # Build overall summary
         summary_text = " ".join(summary_parts) if summary_parts else f"No significant activity recorded for {date_str}."
 

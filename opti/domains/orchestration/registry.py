@@ -97,12 +97,10 @@ async def daily_explanation_step_factory(connection: aiosqlite.Connection) -> St
     """
     Create the daily_explanation orchestration step.
     Wraps explanation_service.explain_day_execution().
-    
-    Stage 3 contract:
-    Input: context may contain inbox_batch results
-    Output: {step, bottleneck, narrative, adaptation_vector}
     """
-    explanation_service = ExplanationService()
+    task_repo = TaskRepository(connection)
+    calendar_repo = CalendarRepository(connection)
+    explanation_service = ExplanationService(task_repo=task_repo, calendar_repo=calendar_repo)
 
     async def daily_explanation(run_id: str, scope_key: str, context: Dict[str, Any]) -> Dict[str, Any]:
         date_str = context.get("date_str") or _get_date_str_from_scope(scope_key)
@@ -178,11 +176,23 @@ async def adaptive_suggestions_step_factory(connection: aiosqlite.Connection) ->
         date_str = context.get("date_str") or _get_date_str_from_scope(scope_key)
         payload = await suggestions_service.generate_for_review(date_str)
         
+        proposal_summaries = [
+            candidate.get("proposed_change", "")
+            for candidate in payload.adaptation_candidates
+            if candidate.get("proposed_change")
+        ]
+        proposal_summaries.extend(
+            task_candidate.get("text", "")
+            for task_candidate in payload.task_candidates
+            if task_candidate.get("text")
+        )
+        
         return {
             "step": "adaptive_suggestions",
             "adaptation_candidates_count": len(payload.adaptation_candidates),
             "task_candidates_count": len(payload.task_candidates),
             "primary_bottleneck": payload.execution_explanation.primary_bottleneck.value,
+            "proposal_summaries": proposal_summaries[:3],
         }
 
     return adaptive_suggestions

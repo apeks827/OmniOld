@@ -1,7 +1,7 @@
 """Explanation service (business rules only)."""
 
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from opti.domains.explanation.models import (
     DayExecutionExplanation,
@@ -15,8 +15,10 @@ from opti.core.errors import ValidationError
 class ExplanationService:
     """Service for explanation business logic."""
 
-    def __init__(self, llm_service: LLMService = None) -> None:
+    def __init__(self, llm_service: LLMService = None, task_repo=None, calendar_repo=None) -> None:
         self.llm_service = llm_service or LLMService()
+        self.task_repo = task_repo
+        self.calendar_repo = calendar_repo
 
     async def explain_day_execution(self, day_key: str, orchestration_context: Optional[dict] = None) -> DayExecutionExplanation:
         """
@@ -107,111 +109,112 @@ class ExplanationService:
         """
         Gather evidence from persisted artifacts for the given day.
         
-        In a full implementation, this would query:
+        Queries:
         - Tasks table for completion status
         - Calendar events for the day
-        - Daily review records
-        - Energy/recovery logs
-        
-        Additionally, it can incorporate orchestration context from prior steps:
-        - inbox_batch results
-        - task_scoring results
-        - other step outputs
-        
-        For now, returns placeholder data merged with orchestration context.
+        - Orchestration context from prior steps (inbox_batch, task_scoring)
         """
-        # Base placeholder evidence structure
+        # Parse day boundaries
+        day_start = datetime.strptime(day_key, '%Y-%m-%d')
+        day_end = day_start + timedelta(days=1)
+        
+        # Initialize evidence with real data
         evidence = {
             'day_key': day_key,
-            'planned_tasks': 8,
-            'completed_tasks': 5,
-            'deferred_tasks': 2,
-            'cancelled_tasks': 1,
-            'unplanned_interruptions': 3,
-            'energy_level': 'medium',
-            'focus_blocks_planned': 3,
-            'focus_blocks_completed': 1,
-            'admin_time_minutes': 120,
-            'has_review': False,
+            'planned_tasks': 0,
+            'completed_tasks': 0,
+            'pending_tasks': 0,
+            'calendar_event_count': 0,
+            'calendar_total_minutes': 0,
+            'inbox_materialized_count': 0,
+            'scored_task_count': 0,
         }
+        
+        # Query real task counts if repository available
+        if self.task_repo:
+            from opti.domains.tasks.models import TaskStatus
+            
+            # Get all tasks (simple approach for personal scale)
+            all_tasks = await self.task_repo.list_tasks(limit=1000)
+            
+            # Filter tasks created on this day
+            day_tasks = [
+                t for t in all_tasks
+                if t.created_at and day_start <= t.created_at < day_end
+            ]
+            
+            evidence['planned_tasks'] = len(day_tasks)
+            evidence['completed_tasks'] = sum(1 for t in day_tasks if t.status == TaskStatus.COMPLETED)
+            evidence['pending_tasks'] = sum(1 for t in day_tasks if t.status == TaskStatus.PENDING)
+        
+        # Query real calendar events if repository available
+        if self.calendar_repo:
+            calendar_slots = await self.calendar_repo.list_slots(
+                start_date=day_start,
+                end_date=day_end,
+                limit=100
+            )
+            
+            evidence['calendar_event_count'] = len(calendar_slots)
+            evidence['calendar_total_minutes'] = sum(
+                max(0, int((slot.end_time - slot.start_time).total_seconds() / 60))
+                for slot in calendar_slots
+            )
         
         # Merge orchestration context if available
         if orchestration_context:
             # Integrate inbox_batch data
             inbox_data = orchestration_context.get('inbox_batch', {})
             if inbox_data:
-                evidence['inbox_processed_count'] = inbox_data.get('processed_count', 0)
+                evidence['inbox_materialized_count'] = inbox_data.get('processed_count', 0)
                 evidence['inbox_materialized_summary'] = inbox_data.get('materialized_summary', '')
-                # Adjust admin_time based on inbox processing workload
-                evidence['admin_time_minutes'] += inbox_data.get('processed_count', 0) * 15
             
             # Integrate task_scoring data
             task_scoring_data = orchestration_context.get('task_scoring', {})
             if task_scoring_data:
-                evidence['tasks_scored_count'] = task_scoring_data.get('tasks_scored_count', 0)
-                evidence['top_task_score'] = task_scoring_data.get('top_task_score', 0)
-                
-                # Higher task count suggests potential capacity mismatch
-                if task_scoring_data.get('tasks_scored_count', 0) > 20:
-                    evidence['planned_tasks'] += min(task_scoring_data.get('tasks_scored_count', 0) - 20, 10)
-            
-            # Integrate daily_review_materialization context if present
-            if 'daily_review_materialization' in orchestration_context:
-                evidence['has_review'] = True
+                evidence['scored_task_count'] = task_scoring_data.get('scored_count', 0)
+                top_scoring_tasks = task_scoring_data.get('top_scoring_tasks', [])
+                if top_scoring_tasks:
+                    evidence['top_task_score'] = top_scoring_tasks[0].get('score', 0)
         
         return evidence
 
     def _analyze_deterministic(self, evidence: dict) -> DayExecutionExplanation:
         """
-        Deterministic analysis of day execution based on evidence.
-        
-        Uses simple rules to identify bottlenecks.
+        Deterministic analysis of day execution based on grounded evidence.
         """
         day_key = evidence['day_key']
         planned = evidence.get('planned_tasks', 0)
         completed = evidence.get('completed_tasks', 0)
-        deferred = evidence.get('deferred_tasks', 0)
-        interruptions = evidence.get('unplanned_interruptions', 0)
-        admin_time = evidence.get('admin_time_minutes', 0)
-        focus_planned = evidence.get('focus_blocks_planned', 0)
-        focus_completed = evidence.get('focus_blocks_completed', 0)
+        interruptions = evidence.get('calendar_event_count', 0)
+        total_minutes = evidence.get('calendar_total_minutes', 0)
         
         # Identify primary bottleneck
-        completion_rate = completed / planned if planned > 0 else 0
+        completion_rate = completed / planned if planned > 0 else 1.0
         
         primary_bottleneck = PrimaryBottleneck.CAPACITY_MISMATCH
         contributing_factors = []
         adaptation_suggestions = []
         
-        if completion_rate < 0.5:
+        if planned > 0 and completion_rate < 0.7:
             primary_bottleneck = PrimaryBottleneck.CAPACITY_MISMATCH
-            contributing_factors.append("Planned significantly more tasks than could be completed")
-            adaptation_suggestions.append("Reduce daily task count by 30-40%")
+            contributing_factors.append(f"Completion rate was only {completion_rate:.0%}")
+            adaptation_suggestions.append("Reduce daily task count")
         
-        if interruptions > 2:
+        if interruptions > 3:
+            contributing_factors.append(f"{interruptions} calendar events disrupted the flow")
             if primary_bottleneck == PrimaryBottleneck.CAPACITY_MISMATCH:
-                contributing_factors.append(f"{interruptions} unplanned interruptions disrupted flow")
-            else:
                 primary_bottleneck = PrimaryBottleneck.UNEXPECTED_EVENTS
             adaptation_suggestions.append("Schedule buffer blocks for handling interruptions")
         
-        if admin_time > 90:
-            contributing_factors.append(f"Administrative tasks consumed {admin_time} minutes")
+        if total_minutes > 180:
+            contributing_factors.append(f"Calendar commitments consumed {total_minutes} minutes")
             if primary_bottleneck == PrimaryBottleneck.CAPACITY_MISMATCH:
-                primary_bottleneck = PrimaryBottleneck.ADMIN_LEAKAGE
-            adaptation_suggestions.append("Batch administrative tasks into dedicated time blocks")
-        
-        if focus_planned > 0 and focus_completed < focus_planned / 2:
-            contributing_factors.append("Failed to complete planned deep work sessions")
-            if not contributing_factors or len(contributing_factors) == 1:
-                primary_bottleneck = PrimaryBottleneck.FOCUS_FRAGMENTATION
-            adaptation_suggestions.append("Protect focus blocks with stricter boundaries")
+                primary_bottleneck = PrimaryBottleneck.SWITCHING_OVERLOAD
         
         # Generate summary
         summary = f"Day {day_key}: Completed {completed}/{planned} tasks. "
         summary += f"Primary issue: {primary_bottleneck.value.replace('_', ' ')}. "
-        if deferred > 0:
-            summary += f"{deferred} tasks deferred to next day."
         
         return DayExecutionExplanation(
             day_key=day_key,

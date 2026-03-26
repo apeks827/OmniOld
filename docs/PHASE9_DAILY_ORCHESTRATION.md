@@ -1,8 +1,9 @@
 # PHASE 9: Daily Orchestration
 
-_Status: In Progress — Stage 1, Stage 2, and Stage 3 completed_
+_Status: In Progress — Stage 1, Stage 2, Stage 3, and Stage 4 completed_
 
-> See `STAGE3_CONTEXT_COUPLING_IMPLEMENTATION.md` for the current reality-based status of the Stage 3 pipeline and context coupling.
+> See `STAGE3_CONTEXT_COUPLING_IMPLEMENTATION.md` for the Stage 3 context coupling implementation.
+> See `STAGE4_GROUNDED_DAILY_REVIEW_IMPLEMENTATION.md` for the Stage 4 grounded daily review implementation.
 
 **Purpose**: To automate the daily workflow of Opti, creating a seamless rhythm of morning planning, midday adaptation, and evening reflection. This phase transforms Opti from a reactive tool into a proactive daily companion.
 
@@ -127,20 +128,21 @@ outbox_preparation ← notification_digest
 -   End-to-end bottleneck taxonomy alignment, including `admin_leakage`.
 -   Integration coverage for bottleneck preservation and fallback behavior.
 
-**Known Debt**:
--   The materialized review does not yet embed adaptive suggestion content in its summary text.
--   `adaptive_suggestions` candidates remain queryable via their own tables and linked review records, but are not yet folded into the review narrative.
+**Known Debt (resolved in Stage 4)**:
+-   Stage 3 originally shipped without adaptive suggestion content embedded in `daily_reviews.summary_text`.
+-   That gap is closed in Stage 4, where proposal summaries are folded into the materialized review narrative.
 
-### Stage 4: Backend - Scheduling Integration
+### Stage 4: Backend - Grounded Daily Review Implementation [COMPLETED]
 
-**Goal**: Integrate the orchestration pipeline with a scheduler for automatic daily execution.
+**Goal**: Transition daily explanations from heuristic placeholders to grounded, reality-based evidence while including adaptive suggestion summaries in materialized reviews.
 
 **Deliverables**:
--   Cron job or scheduled task configuration for daily runs.
--   Morning brief trigger (8:00 AM).
--   Midday check trigger (1:00 PM).
--   Evening review trigger (8:00 PM).
--   Manual trigger capability via CLI for testing and recovery.
+-   Real task and calendar data used in `daily_explanation` instead of placeholders.
+-   Adaptive suggestion summaries embedded in `daily_reviews.summary_text`.
+-   Duration persistence contract verified from candidate generation to task materialization.
+-   Honest documentation framing grounded explanations as directional/product-useful analysis, not perfect forecasting.
+
+**Status**: See [STAGE4_GROUNDED_DAILY_REVIEW_IMPLEMENTATION.md](./STAGE4_GROUNDED_DAILY_REVIEW_IMPLEMENTATION.md) for detailed implementation notes.
 
 ### Stage 5: Frontend - Orchestration Visibility
 
