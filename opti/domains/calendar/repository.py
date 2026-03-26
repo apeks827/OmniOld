@@ -10,6 +10,15 @@ from opti.domains.calendar.models import CalendarSlot
 from opti.core.errors import DatabaseError, NotFoundError
 
 
+def _to_db_sync_direction(value: Optional[str]) -> Optional[str]:
+    """Map domain sync_direction values to DB-allowed values."""
+    if value == "from_external":
+        return "readonly"
+    if value == "to_external":
+        return "writeonly"
+    return value
+
+
 def _to_iso(dt: Optional[datetime]) -> Optional[str]:
     """Convert datetime to ISO string."""
     return dt.isoformat() if dt else None
@@ -28,6 +37,14 @@ class CalendarRepository:
 
     def _row_to_slot(self, row: Any) -> CalendarSlot:
         """Helper to convert database row to CalendarSlot model."""
+        # Map DB sync_direction back to domain values
+        db_sync_direction = row["sync_direction"] if "sync_direction" in row.keys() else "bidirectional"
+        domain_sync_direction = db_sync_direction
+        if db_sync_direction == "readonly":
+            domain_sync_direction = "from_external"
+        elif db_sync_direction == "writeonly":
+            domain_sync_direction = "to_external"
+        
         return CalendarSlot(
             id=row["id"],
             title=row["title"],
@@ -37,7 +54,12 @@ class CalendarRepository:
             location=row["location"],
             all_day=bool(row["all_day"]),
             created_at=_from_iso(row["created_at"]),
-            updated_at=_from_iso(row["updated_at"])
+            updated_at=_from_iso(row["updated_at"]),
+            external_id=row["external_id"] if "external_id" in row.keys() else None,
+            sync_status=row["sync_status"] if "sync_status" in row.keys() else "not_synced",
+            last_sync_at=_from_iso(row["last_sync_at"]) if "last_sync_at" in row.keys() and row["last_sync_at"] else None,
+            sync_error=row["sync_error"] if "sync_error" in row.keys() else None,
+            sync_direction=domain_sync_direction,
         )
 
     async def list_slots(
@@ -51,7 +73,8 @@ class CalendarRepository:
         try:
             query = """
                 SELECT id, title, description, start_time, end_time, location, 
-                       all_day, created_at, updated_at
+                       all_day, created_at, updated_at, external_id, sync_status,
+                       last_sync_at, sync_error, sync_direction
                 FROM calendar_slots
             """
             params = []
@@ -107,7 +130,8 @@ class CalendarRepository:
         try:
             query = """
                 SELECT id, title, description, start_time, end_time, location, 
-                       all_day, created_at, updated_at
+                       all_day, created_at, updated_at, external_id, sync_status,
+                       last_sync_at, sync_error, sync_direction
                 FROM calendar_slots
                 WHERE id = ?
             """
@@ -140,9 +164,15 @@ class CalendarRepository:
             now = _to_iso(datetime.now())
             
             query = """
-                INSERT INTO calendar_slots (id, title, description, start_time, end_time, location, all_day, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id, title, description, start_time, end_time, location, all_day, created_at, updated_at
+                INSERT INTO calendar_slots (
+                    id, title, description, start_time, end_time, location, all_day,
+                    created_at, updated_at, external_id, sync_status, last_sync_at,
+                    sync_error, sync_direction
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id, title, description, start_time, end_time, location, all_day, 
+                          created_at, updated_at, external_id, sync_status, last_sync_at,
+                          sync_error, sync_direction
             """
             params = [
                 slot_id,
@@ -153,7 +183,12 @@ class CalendarRepository:
                 location,
                 1 if all_day else 0,
                 now,
-                now
+                now,
+                None,
+                'not_synced',
+                None,
+                None,
+                _to_db_sync_direction('bidirectional')
             ]
             
             cursor = await self.connection.execute(query, params)
@@ -179,6 +214,9 @@ class CalendarRepository:
                     elif field == "all_day":
                         updates.append(f"{field} = ?")
                         params.append(1 if value else 0)
+                    elif field == "sync_direction":
+                        updates.append(f"{field} = ?")
+                        params.append(_to_db_sync_direction(value))
                     else:
                         updates.append(f"{field} = ?")
                         params.append(value)
@@ -194,7 +232,9 @@ class CalendarRepository:
                 UPDATE calendar_slots 
                 SET {', '.join(updates)} 
                 WHERE id = ?
-                RETURNING id, title, description, start_time, end_time, location, all_day, created_at, updated_at
+                RETURNING id, title, description, start_time, end_time, location, all_day, 
+                          created_at, updated_at, external_id, sync_status, last_sync_at,
+                          sync_error, sync_direction
             """
             
             cursor = await self.connection.execute(query, params)
@@ -223,3 +263,43 @@ class CalendarRepository:
             raise
         except Exception as e:
             raise DatabaseError(f"Failed to delete calendar slot: {e}", {"slot_id": slot_id})
+
+    async def get_slot_by_external_id(self, external_id: str) -> Optional[CalendarSlot]:
+        """Get calendar slot by external ID."""
+        try:
+            query = """
+                SELECT id, title, description, start_time, end_time, location, 
+                       all_day, created_at, updated_at, external_id, sync_status,
+                       last_sync_at, sync_error, sync_direction
+                FROM calendar_slots
+                WHERE external_id = ?
+            """
+            cursor = await self.connection.execute(query, (external_id,))
+            row = await cursor.fetchone()
+
+            if not row:
+                return None
+
+            return self._row_to_slot(row)
+        except Exception as e:
+            raise DatabaseError(f"Failed to get calendar slot by external ID: {e}")
+
+    async def update_sync_status(
+        self,
+        slot_id: str,
+        sync_status: str,
+        sync_error: Optional[str] = None,
+        last_sync_at: Optional[datetime] = None,
+    ) -> CalendarSlot:
+        """Update sync status for a calendar slot."""
+        try:
+            updates = {
+                "sync_status": sync_status,
+                "sync_error": sync_error,
+            }
+            if last_sync_at:
+                updates["last_sync_at"] = _to_iso(last_sync_at)
+            
+            return await self.update_slot(slot_id, **updates)
+        except Exception as e:
+            raise DatabaseError(f"Failed to update sync status: {e}")

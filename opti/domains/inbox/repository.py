@@ -35,13 +35,22 @@ class InboxRepository:
             status=InboxItemStatus(row["status"]),
             task_draft_json=row["task_draft_json"],
             created_at=_from_iso(row["created_at"]),
-            updated_at=_from_iso(row["updated_at"])
+            updated_at=_from_iso(row["updated_at"]),
+            external_id=row["external_id"] if "external_id" in row.keys() else None,
+            sync_status=row["sync_status"] if "sync_status" in row.keys() else "not_synced",
+            last_sync_at=_from_iso(row["last_sync_at"]) if "last_sync_at" in row.keys() and row["last_sync_at"] else None,
+            sync_error=row["sync_error"] if "sync_error" in row.keys() else None,
+            sync_direction=row["sync_direction"] if "sync_direction" in row.keys() else "from_external",
         )
 
     async def create_item(
         self,
         text: str,
-        source: str = "web_ui_capture"
+        source: str = "web_ui_capture",
+        external_id: Optional[str] = None,
+        sync_status: str = 'not_synced',
+        last_sync_at: Optional[datetime] = None,
+        sync_direction: str = 'from_external',
     ) -> InboxItem:
         """Create a new inbox item."""
         try:
@@ -49,9 +58,13 @@ class InboxRepository:
             now = _to_iso(datetime.now())
             
             query = """
-                INSERT INTO inbox_items (id, text, source, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                RETURNING id, text, source, status, task_draft_json, created_at, updated_at
+                INSERT INTO inbox_items (
+                    id, text, source, status, created_at, updated_at,
+                    external_id, sync_status, last_sync_at, sync_error, sync_direction
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id, text, source, status, task_draft_json, created_at, updated_at,
+                          external_id, sync_status, last_sync_at, sync_error, sync_direction
             """
             params = [
                 item_id,
@@ -59,7 +72,12 @@ class InboxRepository:
                 source,
                 InboxItemStatus.CAPTURED.value,
                 now,
-                now
+                now,
+                external_id,
+                sync_status,
+                _to_iso(last_sync_at),
+                None,
+                sync_direction,
             ]
             
             cursor = await self.connection.execute(query, params)
@@ -74,7 +92,8 @@ class InboxRepository:
         """Get inbox item by ID."""
         try:
             query = """
-                SELECT id, text, source, status, task_draft_json, created_at, updated_at
+                SELECT id, text, source, status, task_draft_json, created_at, updated_at,
+                       external_id, sync_status, last_sync_at, sync_error, sync_direction
                 FROM inbox_items
                 WHERE id = ?
             """
@@ -112,7 +131,8 @@ class InboxRepository:
                 UPDATE inbox_items 
                 SET {', '.join(updates)} 
                 WHERE id = ?
-                RETURNING id, text, source, status, task_draft_json, created_at, updated_at
+                RETURNING id, text, source, status, task_draft_json, created_at, updated_at,
+                          external_id, sync_status, last_sync_at, sync_error, sync_direction
             """
             
             cursor = await self.connection.execute(query, params)
@@ -137,7 +157,8 @@ class InboxRepository:
         """Get list of inbox items with optional filtering. Excludes discarded items by default."""
         try:
             query = """
-                SELECT id, text, source, status, task_draft_json, created_at, updated_at
+                SELECT id, text, source, status, task_draft_json, created_at, updated_at,
+                       external_id, sync_status, last_sync_at, sync_error, sync_direction
                 FROM inbox_items
             """
             params = []

@@ -29,6 +29,11 @@ class InboxItem:
     task_draft_json: Optional[str] = None  # JSON string containing draft task data after enrichment
     created_at: datetime = None
     updated_at: datetime = None
+    external_id: Optional[str] = None
+    sync_status: Optional[str] = 'not_synced'
+    last_sync_at: Optional[datetime] = None
+    sync_error: Optional[str] = None
+    sync_direction: Optional[str] = 'from_external'
 
     def __post_init__(self):
         """Set default values for datetime fields if not provided."""

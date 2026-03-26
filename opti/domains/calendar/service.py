@@ -5,7 +5,7 @@ from typing import Optional, List
 
 from opti.domains.calendar.models import CalendarSlot
 from opti.domains.calendar.repository import CalendarRepository
-from opti.core.errors import NotFoundError, ValidationError
+from opti.core.errors import NotFoundError, ValidationError, ConflictError
 
 
 class CalendarService:
@@ -76,6 +76,12 @@ class CalendarService:
         """Update an existing calendar slot."""
         # Ensure slot exists and get current times for validation
         slot = await self.repository.get_slot_by_id(slot_id)
+
+        if slot.is_imported_from_apple:
+            raise ConflictError(
+                "Imported Apple Calendar slots are read-only",
+                {"slot_id": slot_id, "sync_direction": slot.sync_direction}
+            )
         
         new_start = start_time if start_time is not None else slot.start_time
         new_end = end_time if end_time is not None else slot.end_time
@@ -110,4 +116,12 @@ class CalendarService:
 
     async def delete_slot(self, slot_id: str) -> None:
         """Delete calendar slot by ID."""
+        slot = await self.repository.get_slot_by_id(slot_id)
+        
+        if slot.is_imported_from_apple:
+            raise ConflictError(
+                "Imported Apple Calendar slots are read-only and cannot be deleted",
+                {"slot_id": slot_id, "sync_direction": slot.sync_direction}
+            )
+        
         await self.repository.delete_slot(slot_id)

@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 import pytest_asyncio
+import aiosqlite
 from fastapi import FastAPI
 from httpx import AsyncClient, ASGITransport
 
@@ -50,26 +51,34 @@ def test_settings() -> Generator[Settings, None, None]:
         os.unlink(db_path)
 
 
-@pytest.fixture
-def test_db(test_settings: Settings) -> Generator[Database, None, None]:
-    """Create test database instance."""
-    db = Database(test_settings.database_url)
-    yield db
-    # Cleanup handled by test_settings fixture
-
-
 @pytest_asyncio.fixture
-async def initialized_db(test_db: Database) -> AsyncGenerator[Database, None]:
-    """Initialize database with connection and migrations."""
-    await test_db.connect()
+async def test_db(test_settings: Settings) -> AsyncGenerator[aiosqlite.Connection, None]:
+    """Create test database connection for repositories."""
+    db = Database(test_settings.database_url)
+    await db.connect()
     
     # Run migrations (will use overridden settings)
     from opti.db.migrate import run_migrations
     await run_migrations()
     
-    yield test_db
+    yield db.get_connection()
     
-    await test_db.disconnect()
+    await db.disconnect()
+
+
+@pytest_asyncio.fixture
+async def initialized_db(test_settings: Settings) -> AsyncGenerator[Database, None]:
+    """Initialize database with Database wrapper for app-level tests."""
+    db = Database(test_settings.database_url)
+    await db.connect()
+    
+    # Run migrations (will use overridden settings)
+    from opti.db.migrate import run_migrations
+    await run_migrations()
+    
+    yield db
+    
+    await db.disconnect()
 
 
 @pytest_asyncio.fixture
