@@ -1,7 +1,7 @@
 """Integration tests for orchestration API endpoints."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -230,7 +230,7 @@ async def test_orchestration_run_detail(
     assert run_data["steps_completed"] == 3
     assert run_data["steps_failed"] == 1
     assert run_data["steps_blocked"] == 1
-    assert run_data["status_summary"] == "failed_in:daily_explanation"
+    assert run_data["status_summary"] == "failed_in:Daily explanation"
     assert run_data["trigger"]["source"] == "cli"
 
     assert run_data["failure_summary"] is not None
@@ -309,3 +309,260 @@ async def test_list_orchestration_runs_pagination(
     assert len(data["runs"]) == 5
     assert data["total"] == 25
     assert data["offset"] == 20
+
+
+@pytest.mark.asyncio
+async def test_get_orchestration_run_stats(
+    async_client: AsyncClient,
+    initialized_db: Database,
+) -> None:
+    """GET /api/v1/orchestration/runs/stats should return aggregated statistics."""
+    repo = OrchestrationRepository(initialized_db.get_connection())
+
+    # Create runs for the past 10 days (excluding today to avoid date boundary issues)
+    base_date = datetime.now().replace(hour=6, minute=0, second=0, microsecond=0)
+    for i in range(1, 11):  # Start from 1 day ago, not today
+        run_date = base_date - timedelta(days=i)
+        run = OrchestrationRun(
+            run_id=f"stats-test-run-{i:02d}",
+            pipeline_type="daily_orchestration",
+            scope_key=f"day:{run_date.strftime('%Y-%m-%d')}",
+            status=OrchestrationStatus.COMPLETED if i % 2 == 0 else OrchestrationStatus.FAILED,
+            started_at=run_date,
+            finished_at=run_date.replace(minute=5) if i % 2 == 0 else run_date.replace(minute=2),
+            steps_total=5,
+            steps_completed=5 if i % 2 == 0 else 2,
+            steps_failed=0 if i % 2 == 0 else 3,
+            metadata_json=json.dumps({"trigger_source": "systemd"}) if i % 2 == 0 else json.dumps({"trigger_source": "manual"}),
+        )
+        await repo.create_run(run)
+
+    # Test default stats (7 days back)
+    response = await async_client.get("/api/v1/orchestration/runs/stats")
+    assert response.status_code == 200
+    data = response.json()
+    
+    assert "period_days" in data
+    assert "total_runs" in data
+    assert "successful_runs" in data
+    assert "failed_runs" in data
+    assert "avg_duration_seconds" in data
+    assert "success_rate_percent" in data
+    assert "failure_reasons" in data
+    
+    # Should have 7 runs in the last 7 days (days 1-7)
+    assert data["period_days"] == 7
+    assert data["total_runs"] == 7
+    assert data["successful_runs"] == 3  # Even indices: 2, 4, 6
+    assert data["failed_runs"] == 4     # Odd indices: 1, 3, 5, 7
+    assert abs(data["success_rate_percent"] - 42.86) < 0.1  # (3/7)*100
+    
+    # Test with custom days_back parameter
+    response = await async_client.get("/api/v1/orchestration/runs/stats?days_back=10")
+    assert response.status_code == 200
+    data = response.json()
+    
+    assert data["period_days"] == 10
+    assert data["total_runs"] == 10
+    assert data["successful_runs"] == 5  # Even indices: 2, 4, 6, 8, 10
+    assert data["failed_runs"] == 5     # Odd indices: 1, 3, 5, 7, 9
+    assert data["success_rate_percent"] == 50.00
+
+
+@pytest.mark.asyncio
+async def test_retry_failed_run_success(
+    async_client: AsyncClient,
+    initialized_db: Database,
+) -> None:
+    """POST /api/v1/orchestration/runs/{run_id}/retry should create new run for failed run."""
+    repo = OrchestrationRepository(initialized_db.get_connection())
+
+    # Create a failed run
+    failed_run = OrchestrationRun(
+        run_id="failed-run-001",
+        pipeline_type="daily_orchestration",
+        scope_key="day:2026-03-26",
+        status=OrchestrationStatus.FAILED,
+        started_at=datetime(2026, 3, 26, 6, 0, 0),
+        finished_at=datetime(2026, 3, 26, 6, 0, 30),
+        steps_total=3,
+        steps_completed=1,
+        steps_failed=1,
+        metadata_json=json.dumps({"trigger_source": "systemd"}),
+    )
+    await repo.create_run(failed_run)
+
+    # Create steps for the failed run
+    step1 = OrchestrationStep(
+        run_id="failed-run-001",
+        step_name="inbox_batch",
+        status=OrchestrationStatus.COMPLETED,
+        depends_on_json=None,
+        idempotency_key="day:2026-03-26:inbox_batch",
+        output_summary_json=json.dumps({"processed_count": 5}),
+        started_at=datetime(2026, 3, 26, 6, 0, 1),
+        finished_at=datetime(2026, 3, 26, 6, 0, 5),
+        attempt_count=1,
+    )
+    await repo.create_step(step1)
+
+    step2 = OrchestrationStep(
+        run_id="failed-run-001",
+        step_name="task_scoring",
+        status=OrchestrationStatus.FAILED,
+        depends_on_json=json.dumps(["inbox_batch"]),
+        idempotency_key="day:2026-03-26:task_scoring",
+        output_summary_json=None,
+        started_at=datetime(2026, 3, 26, 6, 0, 6),
+        finished_at=datetime(2026, 3, 26, 6, 0, 30),
+        attempt_count=1,
+    )
+    await repo.create_step(step2)
+
+    # Retry the failed run
+    response = await async_client.post("/api/v1/orchestration/runs/failed-run-001/retry", json={})
+    assert response.status_code == 200
+    data = response.json()
+    
+    assert data["success"] is True
+    assert "new_run_id" in data
+    assert data["message"].startswith("Retry initiated for scope")
+    
+    new_run_id = data["new_run_id"]
+    assert new_run_id != "failed-run-001"  # Should be a different run ID
+    
+    # Verify the new run was created independently with retry metadata
+    new_run = await repo.get_run(new_run_id)
+    assert new_run.run_id != "failed-run-001"
+    assert new_run.scope_key == "day:2026-03-26"
+    assert new_run.pipeline_type == "daily_orchestration"
+    assert new_run.started_at is not None
+    assert new_run.status in {
+        OrchestrationStatus.PENDING,
+        OrchestrationStatus.RUNNING,
+        OrchestrationStatus.COMPLETED,
+        OrchestrationStatus.FAILED,
+        OrchestrationStatus.CANCELLED,
+    }
+    assert new_run.metadata_json is not None
+    new_metadata = json.loads(new_run.metadata_json)
+    assert new_metadata["trigger_source"] == "manual_retry"
+    assert new_metadata["original_run_id"] == "failed-run-001"
+    assert "retry_timestamp" in new_metadata
+    
+    # Verify the original failed run is unchanged
+    original_run = await repo.get_run("failed-run-001")
+    assert original_run.status == OrchestrationStatus.FAILED
+    assert original_run.run_id == "failed-run-001"
+
+    # Verify retry created a second independent run for the same scope (did not resume original)
+    cursor = await initialized_db.get_connection().execute(
+        "SELECT COUNT(*) AS count FROM orchestration_runs WHERE scope_key = ?",
+        ("day:2026-03-26",),
+    )
+    row = await cursor.fetchone()
+    assert row["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_retry_cancelled_run_success(
+    async_client: AsyncClient,
+    initialized_db: Database,
+) -> None:
+    """POST /api/v1/orchestration/runs/{run_id}/retry should work for cancelled runs too."""
+    repo = OrchestrationRepository(initialized_db.get_connection())
+
+    # Create a cancelled run
+    cancelled_run = OrchestrationRun(
+        run_id="cancelled-run-001",
+        pipeline_type="daily_orchestration",
+        scope_key="day:2026-03-27",
+        status=OrchestrationStatus.CANCELLED,
+        started_at=datetime(2026, 3, 27, 6, 0, 0),
+        finished_at=datetime(2026, 3, 27, 6, 0, 15),
+        steps_total=2,
+        steps_completed=1,
+        steps_failed=0,
+        metadata_json=json.dumps({"trigger_source": "manual"}),
+    )
+    await repo.create_run(cancelled_run)
+
+    # Retry the cancelled run
+    response = await async_client.post("/api/v1/orchestration/runs/cancelled-run-001/retry", json={})
+    assert response.status_code == 200
+    data = response.json()
+    
+    assert data["success"] is True
+    assert "new_run_id" in data
+    assert data["message"].startswith("Retry initiated for scope")
+    
+    new_run_id = data["new_run_id"]
+    assert new_run_id != "cancelled-run-001"  # Should be a different run ID
+    
+    # Verify the new run was created independently
+    new_run = await repo.get_run(new_run_id)
+    assert new_run.run_id != "cancelled-run-001"
+    assert new_run.scope_key == "day:2026-03-27"
+    assert new_run.started_at is not None
+    assert new_run.metadata_json is not None
+    new_metadata = json.loads(new_run.metadata_json)
+    assert new_metadata["trigger_source"] == "manual_retry"
+    assert new_metadata["original_run_id"] == "cancelled-run-001"
+    assert "retry_timestamp" in new_metadata
+    
+    # Verify the original cancelled run is unchanged
+    original_run = await repo.get_run("cancelled-run-001")
+    assert original_run.status == OrchestrationStatus.CANCELLED
+
+    # Verify retry created a second independent run for the same scope
+    cursor = await initialized_db.get_connection().execute(
+        "SELECT COUNT(*) AS count FROM orchestration_runs WHERE scope_key = ?",
+        ("day:2026-03-27",),
+    )
+    row = await cursor.fetchone()
+    assert row["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_retry_non_retryable_run_fails(
+    async_client: AsyncClient,
+    initialized_db: Database,
+) -> None:
+    """POST /api/v1/orchestration/runs/{run_id}/retry should fail for completed runs."""
+    repo = OrchestrationRepository(initialized_db.get_connection())
+
+    # Create a completed run
+    completed_run = OrchestrationRun(
+        run_id="completed-run-001",
+        pipeline_type="daily_orchestration",
+        scope_key="day:2026-03-28",
+        status=OrchestrationStatus.COMPLETED,
+        started_at=datetime(2026, 3, 28, 6, 0, 0),
+        finished_at=datetime(2026, 3, 28, 6, 1, 0),
+        steps_total=2,
+        steps_completed=2,
+        steps_failed=0,
+        metadata_json=json.dumps({"trigger_source": "systemd"}),
+    )
+    await repo.create_run(completed_run)
+
+    # Try to retry the completed run - should fail
+    response = await async_client.post("/api/v1/orchestration/runs/completed-run-001/retry", json={})
+    assert response.status_code == 400
+    data = response.json()
+    
+    assert "Cannot retry run" in data["detail"]
+
+
+@pytest.mark.asyncio
+async def test_retry_nonexistent_run_fails(
+    async_client: AsyncClient,
+    initialized_db: Database,
+) -> None:
+    """POST /api/v1/orchestration/runs/{run_id}/retry should fail for nonexistent runs."""
+    # Try to retry a non-existent run
+    response = await async_client.post("/api/v1/orchestration/runs/nonexistent-run-001/retry", json={})
+    assert response.status_code == 404
+    data = response.json()
+    
+    assert "not found" in data["detail"].lower()

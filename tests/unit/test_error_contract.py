@@ -23,11 +23,13 @@ def test_apperror_returns_flat_error_contract() -> None:
         response = client.get("/test-app-error")
 
     assert response.status_code == 418
-    assert response.json() == {
-        "code": "test_error",
-        "message": "Test app error",
-        "details": {"extra": "info"},
-    }
+    data = response.json()
+    assert data["code"] == "test_error"
+    assert data["message"] == "Test app error"
+    assert "extra" in data["details"]
+    assert data["details"]["extra"] == "info"
+    # Verify correlation ID is present
+    assert "correlation_id" in data["details"]
 
 
 def test_generic_exception_returns_flat_500_contract() -> None:
@@ -42,8 +44,8 @@ def test_generic_exception_returns_flat_500_contract() -> None:
         response = client.get("/test-unexpected-error")
 
     assert response.status_code == 500
-    assert response.json() == {
-        "code": "internal_server_error",
-        "message": "An unexpected error occurred",
-        "details": {},
-    }
+    data = response.json()
+    assert data["code"] == "internal_server_error"
+    assert data["message"] == "An unexpected error occurred"
+    # Verify correlation ID is present
+    assert "correlation_id" in data["details"]

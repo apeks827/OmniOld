@@ -37,13 +37,14 @@ class TaskService:
         due_date: Optional[datetime] = None,
         inbox_item_id: Optional[str] = None,
         estimated_duration_minutes: Optional[int] = None,
+        tags: Optional[List[str]] = None,
         commit: bool = True,
     ) -> Task:
         """Create a new task."""
         status = status or TaskStatus.PENDING
         priority = priority or TaskPriority.MEDIUM
 
-        return await self.repository.create_task(
+        result = await self.repository.create_task(
             title=title.strip(),
             description=description.strip() if description else None,
             status=status,
@@ -51,8 +52,10 @@ class TaskService:
             due_date=due_date,
             inbox_item_id=inbox_item_id,
             estimated_duration_minutes=estimated_duration_minutes,
+            tags=tags,
             commit=commit,
         )
+        return result
 
     async def update_task(
         self,
@@ -63,6 +66,7 @@ class TaskService:
         priority: Optional[TaskPriority] = None,
         due_date: Optional[datetime] = None,
         estimated_duration_minutes: Optional[int] = None,
+        tags: Optional[List[str]] = None,
         completed_at: Optional[datetime] = None
     ) -> Task:
         """Update an existing task."""
@@ -91,6 +95,9 @@ class TaskService:
 
         if estimated_duration_minutes is not None:
             updates["estimated_duration_minutes"] = estimated_duration_minutes
+
+        if tags is not None:
+            updates["tags"] = tags
 
         if completed_at is not None:
             updates["completed_at"] = completed_at

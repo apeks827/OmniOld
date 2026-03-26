@@ -31,6 +31,11 @@ export interface OrchestrationRunSummary {
   active_step: string | null
   failure_summary: OrchestrationFailureSummary | null
   status_summary: string
+  step_count: number
+  success_rate: number
+  is_manual_retry: boolean
+  trigger_source: string
+  error_summary: string | null
 }
 
 export interface OrchestrationStatusResponse {
@@ -44,6 +49,16 @@ export interface OrchestrationRunListResponse {
   total: number
   limit: number
   offset: number
+}
+
+export interface OrchestrationRunStatsResponse {
+  period_days: number
+  total_runs: number
+  successful_runs: number
+  failed_runs: number
+  avg_duration_seconds: number | null
+  success_rate_percent: number
+  failure_reasons: Record<string, number>
 }
 
 export interface OrchestrationMetricBlock {

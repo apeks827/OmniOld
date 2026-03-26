@@ -31,33 +31,6 @@
             </div>
           </div>
 
-          <!-- Parsed Draft Data -->
-          <div v-if="parsedDraft" class="border-l-4 border-blue-500 pl-4">
-            <h4 class="text-sm font-medium text-gray-900 mb-3">{{ t.materialize.aiDraftTitle }}</h4>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-              <div>
-                <label class="block text-xs font-medium text-gray-500 mb-1">{{ t.materialize.taskTitleLabel }}</label>
-                <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded">{{ parsedDraft.title }}</p>
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-gray-500 mb-1">{{ t.materialize.priorityLabel }}</label>
-                <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded capitalize">{{ getPriorityLabel(parsedDraft.priority) }}</p>
-              </div>
-              <div v-if="parsedDraft.due_date">
-                <label class="block text-xs font-medium text-gray-500 mb-1">{{ t.materialize.dueDateLabel }}</label>
-                <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded">{{ formatDate(parsedDraft.due_date) }}</p>
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-gray-500 mb-1">Status</label>
-                <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded">{{ t.tasks.status.pending }}</p>
-              </div>
-            </div>
-            <div v-if="parsedDraft.description">
-              <label class="block text-xs font-medium text-gray-500 mb-1">{{ t.materialize.descriptionLabel }}</label>
-              <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded">{{ parsedDraft.description }}</p>
-            </div>
-          </div>
-
           <!-- Editable Form Fields -->
           <div class="pt-4 border-t">
             <h4 class="text-sm font-medium text-gray-900 mb-3">{{ t.materialize.editDetailsTitle }}</h4>
@@ -65,7 +38,7 @@
             <!-- Title Input -->
             <div class="mb-4">
               <label for="title" class="block text-sm font-medium text-gray-700 mb-2">
-                {{ t.materialize.taskTitleLabel }} <span class="text-red-500">{{ t.materialize.taskTitleRequired }}</span>
+                {{ t.materialize.taskTitleLabel }} <span class="text-red-500">*</span>
               </label>
               <input
                 id="title"
@@ -140,6 +113,59 @@
                 :placeholder="t.materialize.durationPlaceholder"
               />
             </div>
+
+            <!-- Tags Input -->
+            <div class="mt-4">
+              <label for="tags" class="block text-sm font-medium text-gray-700 mb-2">
+                Tags
+              </label>
+              <input
+                id="tags"
+                v-model="form.tagsInput"
+                type="text"
+                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
+                placeholder="Enter tags separated by commas (e.g., work, urgent, meeting)"
+              />
+              <p class="mt-1 text-xs text-gray-500">Separate tags with commas</p>
+              <div v-if="parsedTags.length > 0" class="mt-2 flex flex-wrap gap-2">
+                <span
+                  v-for="(tag, index) in parsedTags"
+                  :key="index"
+                  class="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-blue-100 text-blue-800"
+                >
+                  {{ tag }}
+                  <button
+                    @click="removeTag(index)"
+                    class="ml-1 text-blue-600 hover:text-blue-800"
+                  >
+                    ×
+                  </button>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Context (Read-only) -->
+          <div v-if="enrichedDraft" class="pt-4 border-t bg-gray-50 -mx-6 px-6 py-4">
+            <h4 class="text-xs font-medium text-gray-500 uppercase mb-3">AI Analysis Context</h4>
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div v-if="enrichedDraft.task?.deadline_hint">
+                <span class="text-gray-500">Deadline Hint:</span>
+                <span class="ml-2 text-gray-700 font-medium">{{ enrichedDraft.task.deadline_hint }}</span>
+              </div>
+              <div v-if="enrichedDraft.confidence">
+                <span class="text-gray-500">Confidence:</span>
+                <span class="ml-2 text-gray-700 font-medium">{{ Math.round(enrichedDraft.confidence.score * 100) }}%</span>
+              </div>
+              <div v-if="enrichedDraft.metadata?.model">
+                <span class="text-gray-500">Model:</span>
+                <span class="ml-2 text-gray-700 font-medium">{{ enrichedDraft.metadata.model }}</span>
+              </div>
+              <div v-if="enrichedDraft.confidence?.reason">
+                <span class="text-gray-500">Reason:</span>
+                <span class="ml-2 text-gray-700">{{ enrichedDraft.confidence.reason }}</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -179,7 +205,7 @@
 import { ref, reactive, watch, computed } from 'vue';
 import { useInboxStore } from '@/stores/inbox';
 import { useLanguage } from '@/composables/useLanguage';
-import type { InboxItem } from '@/types/inbox';
+import type { InboxItem, EnrichedInboxTaskDraft } from '@/types/inbox';
 import type { TaskPriority } from '@/types/task';
 
 const props = defineProps<{
@@ -199,61 +225,74 @@ const form = reactive<{
   priority: TaskPriority;
   due_date: string;
   estimated_duration_minutes: number | null;
+  tagsInput: string;
 }>({
   title: '',
   description: '',
   priority: 'medium',
   due_date: '',
-  estimated_duration_minutes: null
+  estimated_duration_minutes: null,
+  tagsInput: ''
 });
 
 const errors = reactive({
   title: ''
 });
 
-// Computed property for parsed draft data
-const parsedDraft = computed(() => {
+// Computed property for enriched draft data
+const enrichedDraft = computed<EnrichedInboxTaskDraft | null>(() => {
   if (!props.item?.task_draft_json) return null;
   try {
     const parsed = JSON.parse(props.item.task_draft_json);
     // Check if it's an EnrichedTaskDraft with nested task structure
     if (parsed.task) {
-      return parsed.task; // Return the nested task object
+      return parsed as EnrichedInboxTaskDraft;
     }
-    return parsed; // Return as-is for legacy format
+    // Legacy format: wrap in enriched structure
+    return { task: parsed } as EnrichedInboxTaskDraft;
   } catch {
     return null;
   }
 });
 
-const getPriorityLabel = (priority: string | undefined): string => {
-  const priorityMap: Record<string, string> = {
-    low: t.value.priority.low,
-    medium: t.value.priority.medium,
-    high: t.value.priority.high,
-    urgent: t.value.priority.urgent
-  };
-  return priorityMap[priority || ''] || priority || '';
-};
-
 // Watch for item changes to pre-fill form
 watch(() => props.item, (newItem) => {
   if (newItem) {
-    // Pre-fill title from item text as fallback
-    form.title = newItem.text;
+    const draft = enrichedDraft.value?.task;
     
-    // If there's enriched data, use it to pre-fill form
-    if (parsedDraft.value) {
-      form.title = parsedDraft.value.title || newItem.text;
-      form.description = parsedDraft.value.description || '';
-      form.priority = parsedDraft.value.priority || 'medium';
-      form.estimated_duration_minutes = parsedDraft.value.estimated_duration_minutes || null;
-      if (parsedDraft.value.due_date) {
-        form.due_date = new Date(parsedDraft.value.due_date).toISOString().split('T')[0];
-      }
+    // Pre-fill from draft or fallback to item text
+    form.title = draft?.title || newItem.text;
+    form.description = draft?.description || '';
+    form.priority = (draft?.priority as TaskPriority) || 'medium';
+    form.estimated_duration_minutes = draft?.estimated_duration_minutes || null;
+    const draftTags = draft?.tags ? [...draft.tags] : [];
+    form.tagsInput = draftTags.join(', ');
+    
+    if (draft?.due_date) {
+      form.due_date = new Date(draft.due_date).toISOString().split('T')[0];
+    } else {
+      form.due_date = '';
     }
   }
 }, { immediate: true });
+
+const parsedTags = computed(() => {
+  if (!form.tagsInput) {
+    return [] as string[];
+  }
+
+  return form.tagsInput
+    .split(',')
+    .map(tag => tag.trim())
+    .filter(tag => tag.length > 0);
+});
+
+// Remove tag by index
+const removeTag = (index: number) => {
+  const nextTags = [...parsedTags.value];
+  nextTags.splice(index, 1);
+  form.tagsInput = nextTags.join(', ');
+};
 
 // Validation
 const validateForm = (): boolean => {
@@ -280,13 +319,13 @@ const createTask = async () => {
   
   try {
     // Materialize the inbox item with user's final edits
-    // The backend will create the task and mark the inbox item as materialized
     await inboxStore.materializeItem(props.item.id, {
       title: form.title.trim(),
       description: form.description.trim() || null,
       priority: form.priority,
       due_date: form.due_date ? new Date(form.due_date).toISOString() : null,
-      estimated_duration_minutes: form.estimated_duration_minutes
+      estimated_duration_minutes: form.estimated_duration_minutes,
+      tags: parsedTags.value.length > 0 ? parsedTags.value : null
     });
 
     // Reset form and close modal
@@ -310,6 +349,7 @@ const resetForm = () => {
   form.priority = 'medium';
   form.due_date = '';
   form.estimated_duration_minutes = null;
+  form.tagsInput = '';
   errors.title = '';
 };
 
@@ -319,9 +359,4 @@ watch(() => props.visible, (visible) => {
     resetForm();
   }
 });
-
-// Helper function for date formatting
-const formatDate = (dateString: string) => {
-  return new Date(dateString).toLocaleDateString();
-};
 </script>

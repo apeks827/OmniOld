@@ -33,6 +33,7 @@ def _to_task_response(task: Task) -> TaskResponse:
         updated_at=task.updated_at,
         inbox_item_id=task.inbox_item_id,
         estimated_duration_minutes=task.estimated_duration_minutes,
+        tags=task.tags,
     )
 
 
@@ -89,6 +90,7 @@ async def create_task(
         priority=payload.priority,
         due_date=payload.due_date,
         estimated_duration_minutes=payload.estimated_duration_minutes,
+        tags=payload.tags,
     )
     return _to_task_response(task)
 
@@ -165,6 +167,7 @@ async def update_task(
         priority=payload.priority,
         due_date=payload.due_date,
         estimated_duration_minutes=payload.estimated_duration_minutes,
+        tags=payload.tags,
         completed_at=payload.completed_at,
     )
     return _to_task_response(task)

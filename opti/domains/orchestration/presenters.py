@@ -24,11 +24,13 @@ SCHEDULE_TIME = "06:00"
 SCHEDULE_VISIBILITY = "nominal_only"
 
 STEP_LABELS: dict[str, str] = {
-    "inbox_batch": "inbox_batch",
-    "task_scoring": "task_scoring",
-    "daily_explanation": "daily_explanation",
-    "adaptive_suggestions": "adaptive_suggestions",
-    "daily_review_materialization": "daily_review",
+    "inbox_batch": "Inbox processing",
+    "task_scoring": "Task scoring",
+    "daily_explanation": "Daily explanation",
+    "adaptive_suggestions": "Adaptive suggestions",
+    "daily_review_materialization": "Daily review",
+    "morning_brief_build": "Morning brief",
+    "notification_delivery": "Notification delivery",
 }
 
 STEP_SEQUENCE: dict[str, int] = {
@@ -73,6 +75,11 @@ class OrchestrationRunSummary(BaseModel):
     active_step: Optional[str] = None
     failure_summary: Optional[OrchestrationFailureSummary] = None
     status_summary: str
+    step_count: int
+    success_rate: float
+    is_manual_retry: bool = False
+    trigger_source: str = "systemd"
+    error_summary: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -88,6 +95,16 @@ class OrchestrationRunListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class OrchestrationRunStatsResponse(BaseModel):
+    period_days: int
+    total_runs: int
+    successful_runs: int
+    failed_runs: int
+    avg_duration_seconds: Optional[float] = None
+    success_rate_percent: float
+    failure_reasons: Dict[str, int] = Field(default_factory=dict)
 
 
 class OrchestrationMetricBlock(BaseModel):
@@ -176,7 +193,7 @@ def _scope_date(scope_key: str) -> Optional[str]:
         try:
             return date.fromisoformat(value).isoformat()
         except ValueError:
-            return value
+            return None
     return None
 
 
@@ -256,6 +273,23 @@ def _run_trigger(metadata: Optional[dict[str, Any]]) -> OrchestrationTriggerInfo
         source = metadata.get("trigger_source") or metadata.get("source") or "systemd"
         return OrchestrationTriggerInfo(source=str(source))
     return OrchestrationTriggerInfo(source="systemd")
+
+
+def _is_manual_retry(metadata: Optional[dict[str, Any]]) -> bool:
+    if not metadata or not isinstance(metadata, dict):
+        return False
+    trigger_source = str(metadata.get("trigger_source") or metadata.get("source") or "").lower()
+    return trigger_source in {"manual_retry", "api", "cli"} or bool(metadata.get("original_run_id"))
+
+
+def _error_summary(failure_summary: Optional[OrchestrationFailureSummary]) -> Optional[str]:
+    if not failure_summary:
+        return None
+    if failure_summary.error_message:
+        return failure_summary.error_message
+    if failure_summary.error_code:
+        return failure_summary.error_code
+    return None
 
 
 def _metric(key: str, label: str, value: Any) -> OrchestrationMetricBlock:
@@ -395,7 +429,7 @@ def _step_summary(step: OrchestrationStep) -> Optional[OrchestrationStepSummaryB
         if isinstance(explicit_summary, str) and explicit_summary.strip():
             headline = explicit_summary.strip()
         else:
-            headline = "Step completed"
+            headline = "step_completed"
 
     return OrchestrationStepSummaryBlock(
         headline=headline,
@@ -423,6 +457,14 @@ def _present_run_summary(
     attempts_by_step: dict[str, list[OrchestrationStepAttempt]],
 ) -> OrchestrationRunSummary:
     failure_summary = _latest_failed_step(steps, attempts_by_step)
+    metadata = _parse_json(run.metadata_json)
+    metadata_dict = metadata if isinstance(metadata, dict) else None
+    
+    # Calculate success rate
+    success_rate = 0.0
+    if run.steps_total > 0:
+        success_rate = (run.steps_completed / run.steps_total) * 100
+    
     return OrchestrationRunSummary(
         run_id=run.run_id,
         scope_key=run.scope_key,
@@ -438,6 +480,11 @@ def _present_run_summary(
         active_step=_active_step(steps),
         failure_summary=failure_summary,
         status_summary=_status_summary(run, steps, failure_summary),
+        step_count=len(steps),
+        success_rate=round(success_rate, 2),
+        is_manual_retry=_is_manual_retry(metadata_dict),
+        trigger_source=_run_trigger(metadata_dict).source,
+        error_summary=_error_summary(failure_summary),
     )
 
 
@@ -467,8 +514,16 @@ async def present_run_list(
     limit: int,
     offset: int,
     status_filter: Optional[str] = None,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
 ) -> OrchestrationRunListResponse:
-    runs, total = await repository.list_runs(limit=limit, offset=offset, status_filter=status_filter)
+    runs, total = await repository.list_runs(
+        limit=limit,
+        offset=offset,
+        status_filter=status_filter,
+        from_date=from_date,
+        to_date=to_date,
+    )
     presented_runs: list[OrchestrationRunSummary] = []
 
     for run in runs:
@@ -536,12 +591,33 @@ async def present_run_detail(repository: OrchestrationRepository, run_id: str) -
     )
 
 
+async def present_run_stats(
+    repository: OrchestrationRepository,
+    days_back: int = 7,
+    pipeline_type: str = "daily_orchestration",
+) -> OrchestrationRunStatsResponse:
+    """Present aggregated run statistics."""
+    stats = await repository.get_run_stats(days_back=days_back, pipeline_type=pipeline_type)
+    
+    return OrchestrationRunStatsResponse(
+        period_days=stats["period_days"],
+        total_runs=stats["total_runs"],
+        successful_runs=stats["successful_runs"],
+        failed_runs=stats["failed_runs"],
+        avg_duration_seconds=stats["avg_duration_seconds"],
+        success_rate_percent=stats["success_rate_percent"],
+        failure_reasons=stats["failure_reasons"],
+    )
+
+
 __all__ = [
     "OrchestrationStatusResponse",
     "OrchestrationRunListResponse",
+    "OrchestrationRunStatsResponse",
     "OrchestrationRunDetailResponse",
     "present_latest_status",
     "present_run_list",
+    "present_run_stats",
     "present_run_detail",
 ]
 

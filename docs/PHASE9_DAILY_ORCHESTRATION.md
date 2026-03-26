@@ -1,14 +1,14 @@
 # PHASE 9: Daily Orchestration
 
-_Status: In Progress — Stage 1, Stage 2, Stage 3, Stage 4, and Stage 5 completed_
+_Status: Complete — Stage 1, Stage 2, Stage 3, Stage 4, Stage 5, and Stage 9 completed_
 
 > See `STAGE3_CONTEXT_COUPLING_IMPLEMENTATION.md` for the Stage 3 context coupling implementation.
 > See `STAGE4_GROUNDED_DAILY_REVIEW_IMPLEMENTATION.md` for the Stage 4 grounded daily review implementation.
 > See `STAGE5_SCHEDULING_AUTOMATION_IMPLEMENTATION.md` for the Stage 5 scheduling automation implementation.
 
-**Purpose**: To automate the daily workflow of Opti, creating a seamless rhythm of morning planning, midday adaptation, and evening reflection. This phase transforms Opti from a reactive tool into a proactive daily companion.
+**Purpose**: To automate the daily workflow of Opti, creating a seamless rhythm of morning planning, midday adaptation, and evening reflection. This phase transforms Opti from a reactive tool into a proactive daily companion with comprehensive observability and error handling.
 
-This plan is grounded in the principles of `ORCHESTRATION.md` and focuses on creating a deterministic, auditable, and resumable daily execution pipeline.
+This plan is grounded in the principles of `ORCHESTRATION.md` and focuses on creating a deterministic, auditable, resumable, and observable daily execution pipeline.
 
 ---
 
@@ -25,13 +25,13 @@ This manual orchestration creates friction and reduces the system's value as a p
 ## 2. Product Vision
 
 ### Core Intent
-Build a **Daily Orchestration Pipeline** that automatically coordinates the daily workflow, handles dependencies correctly, and provides clear visibility into execution state.
+Build a **Daily Orchestration Pipeline** that automatically coordinates the daily workflow, handles dependencies correctly, provides clear visibility into execution state, and enables manual intervention when needed.
 
 ### User Experience Goal
 1. **Morning (8:00 AM)**: User receives a morning brief with today's plan, habit context, and adaptive suggestions.
 2. **Midday (1:00 PM)**: If execution has drifted significantly, the system automatically replans and notifies the user.
 3. **Evening (8:00 PM)**: User receives an evening review with execution analysis, habit evaluation, and preparation for tomorrow.
-4. **Continuous**: The system handles failures gracefully, can resume from interruptions, and maintains an audit trail.
+4. **Continuous**: The system handles failures gracefully, can resume from interruptions, maintains an audit trail, and provides operator visibility into run history and statistics.
 
 ### Architectural Principles
 1.  **Deterministic Execution Order**: Steps execute in a defined dependency graph.
@@ -39,6 +39,8 @@ Build a **Daily Orchestration Pipeline** that automatically coordinates the dail
 3.  **Graceful Degradation**: Failures in non-critical steps don't block the entire pipeline.
 4.  **Auditable State**: Every run is persisted with step-level status and error details.
 5.  **Resumable**: Failed runs can be resumed without re-executing successful steps.
+6.  **Observable**: Run history, statistics, and manual retry capabilities are available via API and UI.
+7.  **Error-Centric**: All errors across frontend, backend, and orchestration are captured in unified storage with correlation IDs.
 
 ---
 
@@ -157,12 +159,12 @@ outbox_preparation ← notification_digest
 
 **Status**: See [STAGE5_SCHEDULING_AUTOMATION_IMPLEMENTATION.md](./STAGE5_SCHEDULING_AUTOMATION_IMPLEMENTATION.md) for implementation details.
 
-**Known MVP Debt**:
--   First-class observability remains incomplete.
--   Timer state and orchestration health are still too hidden in systemd/journal/logs.
--   The next priority is UI-visible orchestration status.
+**Known MVP Debt** (Resolved in Stage 9):
+-   First-class observability remained incomplete.
+-   Timer state and orchestration health were too hidden in systemd/journal/logs.
+-   The next priority was UI-visible orchestration status.
 
-### Stage 6: Frontend - Orchestration Visibility
+### Stage 6: Frontend - Orchestration Visibility [COMPLETED]
 
 **Goal**: Provide UI visibility into orchestration status and history.
 
@@ -171,6 +173,36 @@ outbox_preparation ← notification_digest
 -   Step-level status display with error details.
 -   Manual trigger buttons for testing.
 -   Retry and resume actions for failed runs.
+
+### Stage 9: Orchestration Observability and Unified Error Storage [COMPLETED]
+
+**Goal**: Enhance orchestration with comprehensive observability (history, filters, pagination, statistics, manual retry) and unified error storage with correlation support.
+
+**Delivered**:
+- **Orchestration Observability:**
+  - Enhanced `/api/v1/orchestration/runs` with status/date filters and pagination
+  - New `/api/v1/orchestration/runs/stats` for aggregated success/failure metrics
+  - New `/api/v1/orchestration/runs/{run_id}/retry` for manual retry capability
+  - Frontend UI with statistics panel, filters, pagination, and retry buttons
+  - Manual retry creates new independent run (does not resume original run)
+  - Improved failure visibility with error summaries and status indicators
+
+- **Unified Error Storage:**
+  - Centralized `error_events` table for frontend, backend, and orchestration errors
+  - API endpoints: `/api/v1/errors/frontend`, `/api/v1/errors`, `/api/v1/errors/stats`, `/api/v1/errors/correlation/{id}`
+  - Frontend ErrorReporter service with batching and correlation ID tracking
+  - Backend error handlers that persist errors to unified storage
+  - Orchestration step failures mirrored to unified storage with correlation IDs
+  - Cross-layer error correlation via shared correlation IDs
+  - Error statistics and aggregation capabilities
+
+**Status**: See:
+- `docs/STAGE9_OBSERVABILITY_ARCHITECTURE.md` - orchestration observability architecture
+- `docs/STAGE9_OBSERVABILITY_API.md` - orchestration observability API reference
+- `docs/UNIFIED_ERROR_STORAGE_ARCHITECTURE.md` - unified error storage architecture
+- `docs/ERROR_STORAGE_API.md` - unified error storage API reference
+- `docs/STAGE9_QA_REPORT.md` - QA verification for observability
+- `docs/UNIFIED_ERROR_STORAGE_QA_VERIFICATION_REPORT.md` - QA verification for error storage
 
 ---
 
@@ -189,6 +221,74 @@ outbox_preparation ← notification_digest
   "steps_completed": 14,
   "steps_failed": 0,
   "steps_blocked": 0
+}
+```
+
+### Orchestration Run Summary Schema (Stage 9 Enhancement)
+```json
+{
+  "run_id": "7e0b7135-8129-4d47-b6e8-692b304384a7",
+  "scope_key": "day:2026-03-26",
+  "scope_date": "2026-03-26",
+  "status": "failed",
+  "started_at": "2026-03-26T23:10:45.123456",
+  "finished_at": "2026-03-26T23:10:50.234567",
+  "duration_seconds": 5,
+  "steps_total": 7,
+  "steps_completed": 2,
+  "steps_failed": 1,
+  "steps_blocked": 4,
+  "active_step": null,
+  "failure_summary": {
+    "step_name": "daily_explanation",
+    "step_label": "Daily explanation",
+    "error_code": "validation_error",
+    "error_message": "Invalid day_key format"
+  },
+  "status_summary": "failed_in:Daily explanation",
+  "step_count": 7,
+  "success_rate": 28.57,
+  "is_manual_retry": false,
+  "trigger_source": "systemd",
+  "error_summary": "Invalid day_key format"
+}
+```
+
+### Orchestration Run Statistics Schema (Stage 9 Enhancement)
+```json
+{
+  "period_days": 7,
+  "total_runs": 14,
+  "successful_runs": 8,
+  "failed_runs": 6,
+  "avg_duration_seconds": 4.33,
+  "success_rate_percent": 57.1,
+  "failure_reasons": {
+    "validation_error": 5,
+    "step_execution_error": 1
+  }
+}
+```
+
+### Error Event Schema (Unified Error Storage)
+```json
+{
+  "id": "05e7c36f-77b9-4aba-b1f1-b92e1eb2d9cc",
+  "timestamp": "2026-03-27T00:02:51.418971",
+  "level": "WARNING",
+  "source": "backend",
+  "error_type": "not_found",
+  "message": "Task not found",
+  "context": {
+    "path": "/api/v1/tasks/nonexistent-id",
+    "method": "GET",
+    "query_params": {"id": "nonexistent-id"}
+  },
+  "stack_trace": null,
+  "correlation_id": "b1f42626-7a87-44d4-8fc6-4c70b97374de",
+  "user_id": null,
+  "session_id": null,
+  "created_at": "2026-03-27T00:02:51.418971"
 }
 ```
 
@@ -255,6 +355,8 @@ outbox_preparation ← notification_digest
 -   Dependency resolution logic.
 -   Failure classification and retry eligibility.
 -   Idempotency key generation and validation.
+-   Stage 9 observability components (pagination, filtering, statistics).
+-   Error event capture and correlation.
 
 ### Integration Tests
 -   Full daily pipeline execution with all steps.
@@ -262,12 +364,17 @@ outbox_preparation ← notification_digest
 -   Resume after failure skips successful steps.
 -   Retry of a failed step creates a new run correctly.
 -   Concurrent run prevention via scope locks.
+-   Stage 9 API endpoints (history, stats, retry).
+-   Error storage API endpoints and correlation flow.
 
 ### End-to-End Tests
 -   Scheduled daily run completes successfully.
 -   Morning brief is generated and delivered.
 -   Evening review is generated and delivered.
 -   Manual trigger via CLI works correctly.
+-   Orchestration failures are visible in UI with error details.
+-   Manual retry works and creates new independent run.
+-   Errors from all layers (frontend, backend, orchestration) are captured in unified storage.
 
 ---
 
@@ -281,3 +388,12 @@ outbox_preparation ← notification_digest
 -   The system maintains a complete audit trail of all orchestration runs.
 -   Manual intervention is only required for exceptional cases.
 -   Existing task, calendar, and habit functionality remains unaffected.
+-   **Stage 9 Enhancements:**
+  - Historical run visibility is available with filtering and pagination.
+  - Aggregated run statistics are available for trend analysis.
+  - Failed runs can be manually retried from UI/API.
+  - Manual retry creates new independent run preserving original.
+  - All errors from frontend, backend, and orchestration are captured in unified storage.
+  - Cross-layer error correlation is possible via correlation IDs.
+  - Error statistics and analysis are available via API.
+

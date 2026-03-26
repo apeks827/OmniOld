@@ -19,6 +19,8 @@ from opti.domains.inbox.service import InboxService
 from opti.domains.explanation.repository import ExplanationRepository
 from opti.domains.explanation.service import ExplanationService
 from opti.domains.orchestration.repository import OrchestrationRepository
+from opti.domains.error_events.repository import ErrorEventRepository
+from opti.domains.error_events.service import ErrorEventService
 from opti.core.llm_service import LLMService
 
 
@@ -124,8 +126,28 @@ async def get_orchestration_repository(
     return OrchestrationRepository(connection)
 
 
+async def get_error_event_repository(
+    connection: aiosqlite.Connection = Depends(get_db_connection)
+) -> ErrorEventRepository:
+    """Get error event repository instance."""
+    return ErrorEventRepository(connection)
+
+
+async def get_error_event_service(
+    repository: ErrorEventRepository = Depends(get_error_event_repository)
+) -> ErrorEventService:
+    """Get error event service instance."""
+    return ErrorEventService(repository)
+
+
 async def get_orchestration_service(
     repository: OrchestrationRepository = Depends(get_orchestration_repository),
+    error_event_service: "ErrorEventService" = Depends(get_error_event_service),
+    connection: aiosqlite.Connection = Depends(get_db_connection),
 ):
-    """Reserved orchestration service dependency for future write actions."""
-    return repository
+    """Get orchestration service with registry."""
+    from opti.domains.orchestration.service import OrchestrationService
+    from opti.domains.orchestration.registry import build_default_registry
+    
+    registry = await build_default_registry(connection)
+    return OrchestrationService(repository, registry.as_dict(), error_event_service)

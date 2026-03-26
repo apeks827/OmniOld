@@ -1,7 +1,7 @@
 """Task domain schemas (data shapes only)."""
 
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict
 from opti.domains.tasks.models import TaskStatus, TaskPriority
 
@@ -43,6 +43,11 @@ class TaskBase(BaseModel):
         description="Estimated task duration in minutes",
         examples=[30, 60, 90, 120]
     )
+    tags: Optional[List[str]] = Field(
+        None,
+        description="Task tags for categorization",
+        examples=[["work", "urgent"], ["personal", "health"]]
+    )
 
 
 class TaskCreate(TaskBase):
@@ -56,6 +61,11 @@ class TaskCreate(TaskBase):
         TaskPriority.MEDIUM,
         description="Task priority level (defaults to medium)",
         examples=["low", "medium", "high", "urgent"]
+    )
+    tags: Optional[List[str]] = Field(
+        default_factory=list,
+        description="Task tags for categorization (defaults to empty list)",
+        examples=[["work", "urgent"], ["personal", "health"]]
     )
 
 
@@ -95,6 +105,11 @@ class TaskUpdate(BaseModel):
         le=1440,
         description="Updated estimated task duration in minutes",
         examples=[30, 60, 90, 120]
+    )
+    tags: Optional[List[str]] = Field(
+        None,
+        description="Updated task tags for categorization",
+        examples=[["work", "urgent"], ["personal", "health"]]
     )
     completed_at: Optional[datetime] = Field(
         None,

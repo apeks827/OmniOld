@@ -57,6 +57,20 @@ class Settings(BaseSettings):
         description="Secret key for cryptographic operations"
     )
     
+    # Notifications
+    notification_recipient: str = Field(
+        default="105517177",
+        description="Default notification recipient (Telegram chat ID or username)"
+    )
+    notification_channel: str = Field(
+        default="telegram",
+        description="Default notification channel (telegram, discord, etc.)"
+    )
+    notification_target_type: str = Field(
+        default="chat_id",
+        description="Target type: chat_id or username"
+    )
+    
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

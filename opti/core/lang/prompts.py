@@ -39,16 +39,12 @@ The user may write entirely in Russian. Russian is the primary language for prod
 USER_PROMPTS = {
     "ru": """Проанализируй следующий ввод пользователя и преобразуй его в структурированный JSON-формат.
 
-Ввод пользователя: """
-{user_text}
-"""
+Ввод пользователя: {user_text}
 """,
 
     "en": """Analyze the following user input and convert it into the structured JSON format.
 
-User input: """
-{user_text}
-"""
+User input: {user_text}
 """
 }
 

@@ -25,30 +25,43 @@ StepFunction = Callable[[str, str, Dict[str, Any]], Awaitable[Dict[str, Any]]]
 class OrchestrationService:
     """Core orchestration engine with atomic locking and per-step transactions."""
 
-    def __init__(self, repository: OrchestrationRepository, step_registry: Dict[str, StepFunction]) -> None:
+    def __init__(
+        self, 
+        repository: OrchestrationRepository, 
+        step_registry: Dict[str, StepFunction],
+        error_event_service: Optional[Any] = None,
+    ) -> None:
         self.repository = repository
         self.step_registry = step_registry
+        self.error_event_service = error_event_service
 
     async def execute_pipeline(
         self,
         pipeline_def: PipelineDefinition,
         scope_key: str,
         metadata: Optional[Dict[str, Any]] = None,
+        force_new_run: bool = False,
     ) -> OrchestrationRun:
         """
         Execute a pipeline with atomic scope locking and per-step transactions.
 
         - Acquires lock via orchestration_scope_locks
-        - Resumes existing run if found (failed/running)
-        - Creates new run if none exists
+        - Resumes existing run if found (failed/running) unless force_new_run=True
+        - Creates new run if none exists or force_new_run=True
         - Executes steps with dependency resolution
         - Passes context between steps via output_summary_json
         - Supports resume (skips completed steps)
         - Uses IMMEDIATE transactions per step
+        
+        Args:
+            pipeline_def: Pipeline definition to execute
+            scope_key: Scope key for locking and run identification
+            metadata: Optional metadata to attach to the run
+            force_new_run: If True, always create a new run (used for retry)
         """
         context: Dict[str, Any] = metadata.copy() if metadata else {}
 
-        existing_run = await self.repository.find_active_run(scope_key)
+        existing_run = None if force_new_run else await self.repository.find_active_run(scope_key)
 
         if existing_run:
             run_id = existing_run.run_id
@@ -167,6 +180,7 @@ class OrchestrationService:
                 step_name,
                 "step_not_found",
                 f"Step function {step_name} not registered",
+                scope_key=scope_key,
             )
             return
 
@@ -223,9 +237,24 @@ class OrchestrationService:
                 error_message=str(e),
                 finished_at=datetime.now(),
             )
-            await self._mark_step_failed(run_id, step_name, "step_execution_error", str(e))
+            await self._mark_step_failed(
+                run_id, 
+                step_name, 
+                "step_execution_error", 
+                str(e),
+                scope_key=scope_key,
+                attempt_number=attempt_number,
+            )
 
-    async def _mark_step_failed(self, run_id: str, step_name: str, error_code: str, error_message: str) -> None:
+    async def _mark_step_failed(
+        self, 
+        run_id: str, 
+        step_name: str, 
+        error_code: str, 
+        error_message: str,
+        scope_key: Optional[str] = None,
+        attempt_number: Optional[int] = None,
+    ) -> None:
         """Mark a step as failed and update run counters."""
         await self.repository.update_step(
             run_id,
@@ -237,6 +266,23 @@ class OrchestrationService:
             run_id,
             steps_failed=await self._count_failed_steps(run_id),
         )
+        
+        # Mirror failure to unified error storage
+        if self.error_event_service:
+            try:
+                from opti.domains.error_events.models import ErrorLevel
+                await self.error_event_service.capture_orchestration_error(
+                    error_type=error_code,
+                    message=error_message,
+                    run_id=run_id,
+                    step_name=step_name,
+                    attempt_number=attempt_number,
+                    scope_key=scope_key,
+                    level=ErrorLevel.ERROR,
+                    correlation_id=run_id,  # Use run_id as correlation_id for orchestration errors
+                )
+            except Exception as err:
+                logger.warning("Failed to persist orchestration error to error_events: %s", err)
 
     async def _mark_blocked_steps(self, run_id: str, step_names: list[str]) -> None:
         """Persist unresolved downstream steps as blocked for UI visibility."""
@@ -283,3 +329,45 @@ class OrchestrationService:
                     logger.warning("Failed to parse output_summary_json for step %s", step.step_name)
 
         return context
+
+    async def retry_failed_run(self, run_id: str, pipeline_def: PipelineDefinition) -> OrchestrationRun:
+        """
+        Retry a failed orchestration run by creating a new run for the same scope.
+        
+        Args:
+            run_id: The ID of the failed run to retry
+            pipeline_def: The pipeline definition to execute
+            
+        Returns:
+            The new orchestration run
+            
+        Raises:
+            DatabaseError: If the run doesn't exist or cannot be retried
+        """
+        # Get the original run
+        original_run = await self.repository.get_run(run_id)
+        
+        # Validate that the run can be retried
+        if original_run.status not in {OrchestrationStatus.FAILED, OrchestrationStatus.CANCELLED}:
+            raise DatabaseError(f"Cannot retry run {run_id} with status {original_run.status.value}")
+        
+        # Extract metadata and add retry information
+        metadata = {}
+        if original_run.metadata_json:
+            try:
+                metadata = json.loads(original_run.metadata_json)
+            except json.JSONDecodeError:
+                pass
+        
+        metadata["trigger_source"] = "manual_retry"
+        metadata["original_run_id"] = run_id
+        metadata["retry_timestamp"] = datetime.now().isoformat()
+        
+        # Execute a new pipeline run for the same scope
+        logger.info("Retrying failed run %s for scope %s", run_id, original_run.scope_key)
+        return await self.execute_pipeline(
+            pipeline_def,
+            original_run.scope_key,
+            metadata=metadata,
+            force_new_run=True
+        )

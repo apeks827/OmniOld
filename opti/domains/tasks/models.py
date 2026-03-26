@@ -35,6 +35,7 @@ class Task:
     updated_at: datetime
     inbox_item_id: Optional[str] = None
     estimated_duration_minutes: Optional[int] = None
+    tags: Optional[list[str]] = None
     
     def complete(self) -> None:
         """Mark task as completed."""

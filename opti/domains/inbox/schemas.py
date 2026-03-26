@@ -102,6 +102,7 @@ class MaterializeRequest(BaseModel):
     priority: Optional[TaskPriority] = Field(None, description="Override task priority")
     due_date: Optional[datetime] = Field(None, description="Override task due date")
     estimated_duration_minutes: Optional[int] = Field(None, ge=1, le=1440, description="Override task duration")
+    tags: Optional[List[str]] = Field(None, description="Override task tags")
 
 
 class MaterializeResponse(BaseModel):

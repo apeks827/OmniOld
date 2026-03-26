@@ -23,6 +23,19 @@ async def run_daily_orchestration(date_str: Optional[str] = None):
     if not date_str:
         date_str = datetime.now().date().isoformat()
     
+    # Validate date format before creating scope_key
+    import re
+    pattern = r'^\d{4}-\d{2}-\d{2}$'
+    if not re.match(pattern, date_str):
+        print(f"❌ Invalid date format: {date_str}. Expected YYYY-MM-DD.")
+        return None
+    
+    try:
+        datetime.strptime(date_str, '%Y-%m-%d')
+    except ValueError:
+        print(f"❌ Invalid date: {date_str}. Must be a valid date in YYYY-MM-DD format.")
+        return None
+    
     scope_key = f"day:{date_str}"
     
     db = get_db()

@@ -179,6 +179,8 @@ class OrchestrationRepository:
         offset: int = 0,
         status_filter: Optional[str] = None,
         pipeline_type: str = "daily_orchestration",
+        from_date: Optional[str] = None,
+        to_date: Optional[str] = None,
     ) -> tuple[List[OrchestrationRun], int]:
         where = ["pipeline_type = ?"]
         params: list[Any] = [pipeline_type]
@@ -186,6 +188,14 @@ class OrchestrationRepository:
         if status_filter:
             where.append("status = ?")
             params.append(status_filter)
+
+        if from_date:
+            where.append("started_at >= ?")
+            params.append(f"{from_date} 00:00:00")
+
+        if to_date:
+            where.append("started_at <= ?")
+            params.append(f"{to_date} 23:59:59")
 
         where_sql = " AND ".join(where)
 
@@ -205,6 +215,89 @@ class OrchestrationRepository:
         total = count_row["count"] if count_row else 0
 
         return [self._row_to_run(row) for row in rows], total
+
+    async def get_run_stats(
+        self,
+        days_back: int = 7,
+        pipeline_type: str = "daily_orchestration",
+    ) -> Dict[str, Any]:
+        """Get aggregated statistics for orchestration runs."""
+        query = """
+            WITH date_range AS (
+                SELECT datetime('now', '-{} days') as cutoff_date
+            ),
+            run_stats AS (
+                SELECT 
+                    COUNT(*) as total_runs,
+                    SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as successful_runs,
+                    SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_runs,
+                    AVG(
+                        CASE 
+                            WHEN finished_at IS NOT NULL AND started_at IS NOT NULL 
+                            THEN CAST((julianday(finished_at) - julianday(started_at)) * 86400 AS REAL)
+                            ELSE NULL 
+                        END
+                    ) as avg_duration_seconds
+                FROM orchestration_runs
+                WHERE pipeline_type = ?
+                  AND started_at >= (SELECT cutoff_date FROM date_range)
+            )
+            SELECT 
+                total_runs,
+                successful_runs,
+                failed_runs,
+                avg_duration_seconds,
+                CASE 
+                    WHEN total_runs > 0 
+                    THEN CAST(successful_runs AS REAL) * 100 / total_runs 
+                    ELSE 0 
+                END as success_rate_percent
+            FROM run_stats
+        """.format(days_back)
+        
+        cursor = await self.connection.execute(query, (pipeline_type,))
+        row = await cursor.fetchone()
+        
+        if not row:
+            return {
+                "period_days": days_back,
+                "total_runs": 0,
+                "successful_runs": 0,
+                "failed_runs": 0,
+                "avg_duration_seconds": None,
+                "success_rate_percent": 0,
+                "failure_reasons": {}
+            }
+        
+        # Get failure reasons breakdown
+        failure_reasons_query = """
+            SELECT 
+                sea.error_code,
+                COUNT(*) as count
+            FROM orchestration_runs r
+            LEFT JOIN orchestration_steps s ON r.run_id = s.run_id
+            LEFT JOIN orchestration_step_attempts sea ON s.run_id = sea.run_id AND s.step_name = sea.step_name
+            WHERE r.pipeline_type = ?
+              AND r.started_at >= datetime('now', '-{} days')
+              AND r.status = 'failed'
+              AND sea.error_code IS NOT NULL
+            GROUP BY sea.error_code
+            ORDER BY count DESC
+        """.format(days_back)
+        
+        failure_cursor = await self.connection.execute(failure_reasons_query, (pipeline_type,))
+        failure_rows = await failure_cursor.fetchall()
+        failure_reasons = {row["error_code"]: row["count"] for row in failure_rows}
+        
+        return {
+            "period_days": days_back,
+            "total_runs": row["total_runs"],
+            "successful_runs": row["successful_runs"],
+            "failed_runs": row["failed_runs"],
+            "avg_duration_seconds": round(row["avg_duration_seconds"], 2) if row["avg_duration_seconds"] else None,
+            "success_rate_percent": round(row["success_rate_percent"], 2),
+            "failure_reasons": failure_reasons
+        }
 
     # --- Steps ---
 

@@ -10,6 +10,30 @@ export interface InboxItem {
   updated_at: string;
 }
 
+export interface InboxTaskDraft {
+  title?: string;
+  description?: string | null;
+  priority?: 'low' | 'medium' | 'high' | 'urgent';
+  due_date?: string | null;
+  tags?: string[] | null;
+  deadline_hint?: string | null;
+  estimated_duration_minutes?: number | null;
+}
+
+export interface InboxDraftConfidence {
+  score: number;
+  dimensions?: Record<string, number>;
+  can_auto_materialize?: boolean;
+  reason?: string | null;
+}
+
+export interface EnrichedInboxTaskDraft {
+  version?: string;
+  task: InboxTaskDraft;
+  confidence?: InboxDraftConfidence;
+  metadata?: Record<string, unknown>;
+}
+
 export interface BulkDeleteRequest {
   item_ids: string[];
 }

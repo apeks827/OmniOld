@@ -103,7 +103,9 @@ async def daily_explanation_step_factory(connection: aiosqlite.Connection) -> St
     explanation_service = ExplanationService(task_repo=task_repo, calendar_repo=calendar_repo)
 
     async def daily_explanation(run_id: str, scope_key: str, context: Dict[str, Any]) -> Dict[str, Any]:
-        date_str = context.get("date_str") or _get_date_str_from_scope(scope_key)
+        # Extract date from scope_key, never from context["date_str"]
+        # This prevents pollution from invalid CLI arguments or metadata
+        date_str = _get_date_str_from_scope(scope_key)
         
         # Pass orchestration context to explanation service
         explanation = await explanation_service.explain_day_execution(date_str, orchestration_context=context)
@@ -173,7 +175,8 @@ async def adaptive_suggestions_step_factory(connection: aiosqlite.Connection) ->
     suggestions_service = PlanExplanationService(suggestions_repo, task_repo, calendar_repo)
 
     async def adaptive_suggestions(run_id: str, scope_key: str, context: Dict[str, Any]) -> Dict[str, Any]:
-        date_str = context.get("date_str") or _get_date_str_from_scope(scope_key)
+        # Extract date from scope_key, never from context["date_str"]
+        date_str = _get_date_str_from_scope(scope_key)
         payload = await suggestions_service.generate_for_review(date_str, orchestration_run_id=run_id)
         
         proposal_summaries = [

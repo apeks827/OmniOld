@@ -51,6 +51,79 @@
     </div>
 
     <template v-else>
+      <!-- Stats Panel -->
+      <div v-if="orchestrationStore.stats" class="bg-white rounded-lg border border-gray-200 p-6">
+        <h4 class="text-sm font-medium text-gray-500 mb-4">{{ formatTemplate(t.orchestration.statPanelTitle, { days: orchestrationStore.stats.period_days }) }}</h4>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div>
+            <p class="text-2xl font-semibold text-gray-900">{{ orchestrationStore.stats.total_runs }}</p>
+            <p class="text-xs text-gray-500">{{ t.orchestration.statTotalRuns }}</p>
+          </div>
+          <div>
+            <p class="text-2xl font-semibold text-green-600">{{ orchestrationStore.stats.successful_runs }}</p>
+            <p class="text-xs text-gray-500">{{ t.orchestration.statSuccessful }}</p>
+          </div>
+          <div>
+            <p class="text-2xl font-semibold text-red-600">{{ orchestrationStore.stats.failed_runs }}</p>
+            <p class="text-xs text-gray-500">{{ t.orchestration.statFailed }}</p>
+          </div>
+          <div>
+            <p class="text-2xl font-semibold text-blue-600">{{ orchestrationStore.stats.success_rate_percent.toFixed(1) }}%</p>
+            <p class="text-xs text-gray-500">{{ t.orchestration.statSuccessRate }}</p>
+          </div>
+        </div>
+        <div v-if="orchestrationStore.stats.avg_duration_seconds" class="mt-4 pt-4 border-t border-gray-200">
+          <p class="text-sm text-gray-600">
+            {{ t.orchestration.statAverageDuration }}: <span class="font-medium">{{ formatDuration(orchestrationStore.stats.avg_duration_seconds) }}</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div class="bg-white rounded-lg border border-gray-200 p-4">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t.orchestration.filterStatus }}</label>
+            <select
+              v-model="orchestrationStore.statusFilter"
+              class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+            >
+              <option value="">{{ t.orchestration.filterAllStatuses }}</option>
+              <option value="completed">{{ t.orchestration.status.completed }}</option>
+              <option value="failed">{{ t.orchestration.status.failed }}</option>
+              <option value="running">{{ t.orchestration.status.running }}</option>
+              <option value="pending">{{ t.orchestration.status.pending }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t.orchestration.filterStartDate }}</label>
+            <input
+              v-model="orchestrationStore.startDate"
+              type="date"
+              class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+            />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t.orchestration.filterEndDate }}</label>
+            <input
+              v-model="orchestrationStore.endDate"
+              type="date"
+              class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+            />
+          </div>
+          <div class="flex items-end">
+            <button
+              @click="handleApplyFilters"
+              :disabled="orchestrationStore.loadingRuns"
+              class="w-full px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
+            >
+              {{ t.orchestration.applyFilters }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Latest Run Card -->
       <div v-if="orchestrationStore.latestRun" class="bg-white rounded-lg border border-gray-200 p-6">
         <h4 class="text-sm font-medium text-gray-500 mb-4">{{ t.orchestration.latestRun }}</h4>
 
@@ -66,7 +139,10 @@
                 {{ getStatusLabel(orchestrationStore.latestRun.status) }}
               </span>
               <span class="text-sm text-gray-500">
-                {{ orchestrationStore.latestRun.scope_date || orchestrationStore.latestRun.scope_key }}
+                {{ formatScopeDisplay(orchestrationStore.latestRun.scope_date, orchestrationStore.latestRun.scope_key) }}
+              </span>
+              <span v-if="orchestrationStore.latestRun.is_manual_retry" class="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
+                {{ t.orchestration.retryBadge }}
               </span>
             </div>
 
@@ -85,7 +161,11 @@
                 <span class="text-gray-500">{{ t.orchestration.steps }}:</span>
                 <span class="ml-2 text-gray-900">{{ formatTemplate(t.orchestration.stepsProgress, { completed: orchestrationStore.latestRun.steps_completed, total: orchestrationStore.latestRun.steps_total }) }}</span>
               </div>
-              <div v-if="orchestrationStore.latestRun.steps_failed > 0 || orchestrationStore.latestRun.steps_blocked > 0" class="flex flex-wrap gap-2">
+              <div>
+                <span class="text-gray-500">{{ t.orchestration.statSuccessRate }}:</span>
+                <span class="ml-2 text-gray-900">{{ orchestrationStore.latestRun.success_rate.toFixed(1) }}%</span>
+              </div>
+              <div v-if="orchestrationStore.latestRun.steps_failed > 0 || orchestrationStore.latestRun.steps_blocked > 0" class="col-span-2 flex flex-wrap gap-2">
                 <span v-if="orchestrationStore.latestRun.steps_failed > 0" class="text-red-600 font-medium">
                   {{ formatTemplate(t.orchestration.stepsFailedCount, { count: orchestrationStore.latestRun.steps_failed }) }}
                 </span>
@@ -95,12 +175,42 @@
               </div>
             </div>
           </div>
+          <div v-if="orchestrationStore.latestRun.status === 'failed'" class="ml-4">
+            <button
+              @click="handleRetry(orchestrationStore.latestRun.run_id)"
+              :disabled="orchestrationStore.retryingRunId === orchestrationStore.latestRun.run_id"
+              class="inline-flex items-center px-3 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
+            >
+              <svg class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              {{ t.orchestration.retryButton }}
+            </button>
+          </div>
         </div>
       </div>
 
+      <!-- Recent Runs List -->
       <div class="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
           <h4 class="text-sm font-medium text-gray-900">{{ t.orchestration.recentRuns }}</h4>
+          <div v-if="orchestrationStore.totalPages > 1" class="flex items-center gap-2 text-sm text-gray-600">
+            <button
+              @click="orchestrationStore.previousPage()"
+              :disabled="orchestrationStore.currentPage === 1 || orchestrationStore.loadingRuns"
+              class="px-2 py-1 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+            >
+              ←
+            </button>
+            <span>{{ formatTemplate(t.orchestration.pageInfo, { current: orchestrationStore.currentPage, total: orchestrationStore.totalPages }) }}</span>
+            <button
+              @click="orchestrationStore.nextPage()"
+              :disabled="orchestrationStore.currentPage === orchestrationStore.totalPages || orchestrationStore.loadingRuns"
+              class="px-2 py-1 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+            >
+              →
+            </button>
+          </div>
         </div>
 
         <div class="divide-y divide-gray-200">
@@ -125,23 +235,38 @@
                     {{ getStatusLabel(run.status) }}
                   </span>
                   <span class="text-sm text-gray-900 font-medium">
-                    {{ run.scope_date || run.scope_key }}
+                    {{ formatScopeDisplay(run.scope_date, run.scope_key) }}
+                  </span>
+                  <span v-if="run.is_manual_retry" class="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
+                    {{ t.orchestration.retryBadge }}
                   </span>
                 </div>
                 <div class="flex items-center gap-4 text-xs text-gray-500">
                   <span>{{ formatDateTime(run.started_at) }}</span>
                   <span>{{ formatDuration(run.duration_seconds) }}</span>
                   <span>{{ formatTemplate(t.orchestration.stepsProgressShort, { completed: run.steps_completed, total: run.steps_total }) }}</span>
+                  <span>{{ run.success_rate.toFixed(0) }}% {{ t.orchestration.statSuccessRate.toLowerCase() }}</span>
                 </div>
               </div>
-              <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-              </svg>
+              <div class="flex items-center gap-2">
+                <button
+                  v-if="run.status === 'failed'"
+                  @click.stop="handleRetry(run.run_id)"
+                  :disabled="orchestrationStore.retryingRunId === run.run_id"
+                  class="inline-flex items-center px-2 py-1 border border-gray-300 shadow-sm text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50"
+                >
+                  {{ t.orchestration.retryButton }}
+                </button>
+                <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                </svg>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- Run Detail -->
       <div v-if="orchestrationStore.selectedRun" class="bg-white rounded-lg border border-gray-200 p-6">
         <h4 class="text-sm font-medium text-gray-900 mb-4">{{ t.orchestration.runDetail }}</h4>
 
@@ -249,8 +374,16 @@ const handleRefresh = async () => {
   await orchestrationStore.refreshAll()
 }
 
+const handleApplyFilters = async () => {
+  await orchestrationStore.applyFilters()
+}
+
 const handleSelectRun = async (run: OrchestrationRunSummary) => {
   await orchestrationStore.selectRun(run)
+}
+
+const handleRetry = async (runId: string) => {
+  await orchestrationStore.retryRun(runId)
 }
 
 const statusBadgeClass = (status: string): string => {
@@ -409,6 +542,40 @@ const getStepHeadline = (step: OrchestrationStepDetailResponse): string => {
     }
   }
 
-  return step.summary?.headline || summaryText.stepCompleted
+  // Handle backend translation key or fallback
+  const headline = step.summary?.headline
+  if (headline === 'step_completed' || headline === 'Step completed') {
+    return summaryText.stepCompleted
+  }
+  return headline || summaryText.stepCompleted
+}
+
+const formatScopeDisplay = (scopeDate: string | null, scopeKey: string): string => {
+  const locale = currentLanguage.value === 'ru' ? 'ru-RU' : 'en-US'
+
+  if (scopeDate) {
+    const date = new Date(scopeDate)
+    return date.toLocaleDateString(locale, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    })
+  }
+
+  if (scopeKey.startsWith('day:')) {
+    const value = scopeKey.split(':', 2)[1]
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const date = new Date(value)
+      return date.toLocaleDateString(locale, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      })
+    }
+
+    return t.value.orchestration.invalidScope
+  }
+
+  return t.value.orchestration.invalidScope
 }
 </script>

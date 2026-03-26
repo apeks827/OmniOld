@@ -35,6 +35,18 @@ export const inboxApi = {
   },
 
   /**
+   * Force re-enrich an inbox item
+   */
+  async forceEnrichItem(id: string): Promise<{ data: any | null; error: ApiError | null }> {
+    try {
+      const response = await apiClient.post(`/api/v1/inbox/${id}/force-enrich`);
+      return { data: response.data, error: null };
+    } catch (error) {
+      return { data: null, error: toApiError(error) };
+    }
+  },
+
+  /**
    * Materialize an inbox item into a task
    */
   async materializeItem(id: string, overrides: any = {}): Promise<{ data: { task_id: string } | null; error: ApiError | null }> {
@@ -88,6 +100,18 @@ export const inboxApi = {
   async bulkEnrich(item_ids: string[]): Promise<{ data: BulkEnrichResponse | null; error: ApiError | null }> {
     try {
       const response = await apiClient.post<BulkEnrichResponse>('/api/v1/inbox/bulk/enrich', { item_ids });
+      return { data: response.data, error: null };
+    } catch (error) {
+      return { data: null, error: toApiError(error) };
+    }
+  },
+
+  /**
+   * Force bulk re-enrich inbox items
+   */
+  async forceBulkEnrich(item_ids: string[]): Promise<{ data: BulkEnrichResponse | null; error: ApiError | null }> {
+    try {
+      const response = await apiClient.post<BulkEnrichResponse>('/api/v1/inbox/bulk/force-enrich', { item_ids });
       return { data: response.data, error: null };
     } catch (error) {
       return { data: null, error: toApiError(error) };
