@@ -319,16 +319,19 @@ class LLMService:
             dimensions["title_clarity"] = 0.2
 
         has_description = bool(task_draft.get("description"))
-        has_priority = task_draft.get("priority") in ["low", "medium", "high"]
+        has_priority = task_draft.get("priority") in ["low", "medium", "high", "urgent"]
         has_deadline = bool(task_draft.get("deadline_hint") or task_draft.get("due_date"))
+        has_duration = bool(task_draft.get("estimated_duration_minutes"))
 
         structure_score = 0.35
         if has_description:
-            structure_score += 0.1
+            structure_score += 0.05
         if has_priority and task_draft.get("priority") != "medium":
             structure_score += 0.1
         if has_deadline:
-            structure_score += 0.48
+            structure_score += 0.45
+        if has_duration:
+            structure_score += 0.05
         dimensions["structure_completeness"] = min(structure_score, 1.0)
 
         text_len = len(text.strip())

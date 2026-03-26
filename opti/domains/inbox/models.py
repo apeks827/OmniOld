@@ -14,6 +14,7 @@ class InboxItemStatus(str, Enum):
     ENRICHED = "enriched"           # Enrichment complete
     MATERIALIZED = "materialized"   # Converted to actual domain object (task, event, etc.)
     AUTO_MATERIALIZED = "auto_materialized"  # Automatically materialized via high-confidence LLM
+    DISCARDED = "discarded"         # Permanently discarded, should not appear in lists
     FAILED = "failed"               # Processing failed
 
 

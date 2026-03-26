@@ -14,6 +14,7 @@ class TaskDraft(BaseModel):
     due_date: Optional[datetime] = None
     tags: Optional[List[str]] = None
     deadline_hint: Optional[str] = None
+    estimated_duration_minutes: Optional[int] = Field(None, ge=1, le=1440)
 
     @field_validator('priority')
     @classmethod
@@ -21,7 +22,7 @@ class TaskDraft(BaseModel):
         """Ensure priority is lowercase and valid."""
         if v:
             v = v.lower()
-            if v not in ['low', 'medium', 'high']:
+            if v not in ['low', 'medium', 'high', 'urgent']:
                 return 'medium'
         return v or 'medium'
 
@@ -36,7 +37,7 @@ class Confidence(BaseModel):
 
 class EnrichedTaskDraft(BaseModel):
     """Enriched task draft with confidence gating."""
-    version: str = Field(default="1.0", description="Schema version for compatibility")
+    version: str = Field(default="1.1", description="Schema version for compatibility")
     task: TaskDraft
     confidence: Confidence
     metadata: Dict = Field(default_factory=dict, description="Additional metadata (model, timestamp, etc.)")
@@ -45,7 +46,7 @@ class EnrichedTaskDraft(BaseModel):
     @classmethod
     def validate_version(cls, v: str) -> str:
         """Ensure version is present."""
-        return v or "1.0"
+        return v or "1.1"
 
 
 class InboxCaptureRequest(BaseModel):
@@ -100,6 +101,7 @@ class MaterializeRequest(BaseModel):
     description: Optional[str] = Field(None, description="Override task description")
     priority: Optional[TaskPriority] = Field(None, description="Override task priority")
     due_date: Optional[datetime] = Field(None, description="Override task due date")
+    estimated_duration_minutes: Optional[int] = Field(None, ge=1, le=1440, description="Override task duration")
 
 
 class MaterializeResponse(BaseModel):

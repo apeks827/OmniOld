@@ -167,6 +167,7 @@ class InboxService:
         description: Optional[str] = None,
         priority: Optional[TaskPriority] = None,
         due_date: Optional[datetime] = None,
+        estimated_duration_minutes: Optional[int] = None,
         is_auto_materialization: bool = False
     ) -> Task:
         """Convert an inbox item to a task and mark the inbox item as materialized."""
@@ -222,6 +223,12 @@ class InboxService:
             elif hint == 'tomorrow':
                 final_due_date = (datetime.now() + timedelta(days=1)).replace(hour=23, minute=59, second=59)
         
+        # Handle estimated duration - if provided by user, use that; otherwise get from draft
+        final_estimated_duration_minutes = estimated_duration_minutes
+        if not final_estimated_duration_minutes and enriched_draft and hasattr(enriched_draft.task, 'estimated_duration_minutes'):
+            # Try to get from enriched draft if available
+            final_estimated_duration_minutes = getattr(enriched_draft.task, 'estimated_duration_minutes', None)
+        
         # Create the task using the task service
         from opti.domains.tasks.service import TaskService
         from opti.api.deps import get_task_repository
@@ -238,6 +245,7 @@ class InboxService:
             description=final_description,
             priority=final_priority,
             due_date=final_due_date,
+            estimated_duration_minutes=final_estimated_duration_minutes,  # Pass the duration
             inbox_item_id=item_id  # Link the task to the inbox item
         )
         
@@ -248,3 +256,18 @@ class InboxService:
         logger.info(f"Item {item_id} materialized to task {task.id} (auto={is_auto_materialization})")
         
         return task
+
+    async def discard_item(self, item_id: str) -> InboxItem:
+        """Mark an inbox item as discarded so it won't appear in future lists."""
+        # Get the inbox item
+        inbox_item = await self.get_item(item_id)
+        
+        # Update the status to discarded
+        updated_item = await self.repository.update_item(
+            item_id, 
+            status=InboxItemStatus.DISCARDED.value
+        )
+        
+        logger.info(f"Item {item_id} marked as discarded")
+        
+        return updated_item

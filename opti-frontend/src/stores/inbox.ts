@@ -116,6 +116,25 @@ export const useInboxStore = defineStore('inbox', {
       }
     },
 
+    async discardItem(id: string) {
+      const itemIndex = this.items.findIndex(item => item.id === id);
+      if (itemIndex === -1) return;
+      
+      try {
+        const result = await inboxApi.discardItem(id);
+        if (result.error) {
+          throw new Error(result.error.message || 'Discard failed');
+        }
+        
+        // Remove item from the list (since discarded items are filtered out by default)
+        this.items.splice(itemIndex, 1);
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Failed to discard item';
+        console.error('Error discarding item:', error);
+        throw error;
+      }
+    },
+
     async refreshItem(id: string) {
       try {
         const response = await fetch(`/api/v1/inbox/${id}`);

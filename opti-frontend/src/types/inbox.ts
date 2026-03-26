@@ -1,4 +1,4 @@
-export type InboxItemStatus = 'captured' | 'enriching' | 'enriched' | 'materialized' | 'auto_materialized' | 'failed';
+export type InboxItemStatus = 'captured' | 'enriching' | 'enriched' | 'materialized' | 'auto_materialized' | 'discarded' | 'failed';
 
 export interface InboxItem {
   id: string;

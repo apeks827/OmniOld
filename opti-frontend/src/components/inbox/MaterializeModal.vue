@@ -196,7 +196,12 @@ const errors = reactive({
 const parsedDraft = computed(() => {
   if (!props.item?.task_draft_json) return null;
   try {
-    return JSON.parse(props.item.task_draft_json);
+    const parsed = JSON.parse(props.item.task_draft_json);
+    // Check if it's an EnrichedTaskDraft with nested task structure
+    if (parsed.task) {
+      return parsed.task; // Return the nested task object
+    }
+    return parsed; // Return as-is for legacy format
   } catch {
     return null;
   }

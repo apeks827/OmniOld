@@ -13,7 +13,6 @@ from opti.domains.inbox.schemas import (
     MaterializeResponse
 )
 from opti.domains.inbox.service import InboxService
-from opti.domains.tasks.service import TaskService
 from opti.domains.tasks.repository import TaskRepository
 from opti.api.deps import get_inbox_service, get_task_repository
 from opti.core.errors import ValidationError
@@ -188,13 +187,13 @@ async def materialize_inbox_item(
     (or the enriched data if no overrides provided) and updates the inbox item status to materialized.
     """
     try:
-        task_service = TaskService(task_repo)
         task = await inbox_service.materialize_item(
             item_id=item_id,
             title=request.title,
             description=request.description,
             priority=request.priority,
             due_date=request.due_date,
+            estimated_duration_minutes=request.estimated_duration_minutes,
             is_auto_materialization=False  # Manual materialization via API
         )
         
@@ -211,4 +210,59 @@ async def materialize_inbox_item(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"An unexpected error occurred while materializing the inbox item: {str(e)}",
+        )
+
+
+@router.patch(
+    "/{item_id}/discard",
+    response_model=InboxItemResponse,
+    summary="Discard inbox item",
+    description="Marks an inbox item as discarded so it no longer appears in default lists.",
+    responses={
+        200: {"description": "Inbox item discarded"},
+        404: {"description": "Inbox item not found"}
+    }
+)
+async def discard_inbox_item(
+    item_id: str,
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> InboxItemResponse:
+    """Discard an inbox item."""
+    try:
+        item = await inbox_service.discard_item(item_id)
+        return _to_inbox_item_response(item)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An unexpected error occurred while discarding the inbox item: {str(e)}",
+        )
+
+
+@router.delete(
+    "/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Permanently delete inbox item",
+    description="Permanently deletes an inbox item from the database.",
+    responses={
+        204: {"description": "Inbox item deleted"},
+        404: {"description": "Inbox item not found"}
+    }
+)
+async def delete_inbox_item(
+    item_id: str,
+    inbox_service: InboxService = Depends(get_inbox_service),
+):
+    """Permanently delete an inbox item."""
+    try:
+        # For now, we'll just use discard as the primary way to "delete" from UI,
+        # but let's provide a true DELETE too.
+        await inbox_service.repository.connection.execute(
+            "DELETE FROM inbox_items WHERE id = ?", (item_id,)
+        )
+        await inbox_service.repository.connection.commit()
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An unexpected error occurred while deleting the inbox item: {str(e)}",
         )

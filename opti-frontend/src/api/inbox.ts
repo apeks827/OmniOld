@@ -39,5 +39,17 @@ export const inboxApi = {
     } catch (error) {
       return { data: null, error: toApiError(error) };
     }
+  },
+
+  /**
+   * Discard an inbox item
+   */
+  async discardItem(id: string): Promise<{ data: any | null; error: ApiError | null }> {
+    try {
+      const response = await apiClient.patch(`/api/v1/inbox/${id}/discard`);
+      return { data: response.data, error: null };
+    } catch (error) {
+      return { data: null, error: toApiError(error) };
+    }
   }
 };

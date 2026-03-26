@@ -15,10 +15,11 @@ SYSTEM_PROMPT = """You are a professional task analysis engine. Your sole purpos
   "task": {
     "title": "string",
     "description": "string or null",
-    "priority": "low | medium | high",
+    "priority": "low | medium | high | urgent",
     "due_date": "YYYY-MM-DD or null",
     "tags": [],
-    "deadline_hint": "string or null"
+    "deadline_hint": "string or null",
+    "estimated_duration_minutes": integer or null
   }
 }
 """

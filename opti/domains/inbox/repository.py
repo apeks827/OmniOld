@@ -134,7 +134,7 @@ class InboxRepository:
         limit: int = 100,
         offset: int = 0
     ) -> List[InboxItem]:
-        """Get list of inbox items with optional filtering."""
+        """Get list of inbox items with optional filtering. Excludes discarded items by default."""
         try:
             query = """
                 SELECT id, text, source, status, task_draft_json, created_at, updated_at
@@ -145,6 +145,10 @@ class InboxRepository:
             if status:
                 query += " WHERE status = ?"
                 params.append(status.value)
+            else:
+                # Exclude discarded items from default list
+                query += " WHERE status != ?"
+                params.append(InboxItemStatus.DISCARDED.value)
             
             query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
             params.extend([limit, offset])
@@ -157,7 +161,7 @@ class InboxRepository:
             raise DatabaseError(f"Failed to list inbox items: {e}")
 
     async def count_items(self, status: Optional[InboxItemStatus] = None) -> int:
-        """Count inbox items with optional filtering."""
+        """Count inbox items with optional filtering. Excludes discarded items by default."""
         try:
             query = "SELECT COUNT(*) FROM inbox_items"
             params = []
@@ -165,6 +169,10 @@ class InboxRepository:
             if status:
                 query += " WHERE status = ?"
                 params.append(status.value)
+            else:
+                # Exclude discarded items from default count
+                query += " WHERE status != ?"
+                params.append(InboxItemStatus.DISCARDED.value)
             
             cursor = await self.connection.execute(query, params)
             result = await cursor.fetchone()
