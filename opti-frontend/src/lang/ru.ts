@@ -204,7 +204,12 @@ export const ru = {
       focus_fragmentation: "Фрагментация фокуса",
       unexpected_meetings: "Незапланированные встречи",
       low_energy_afternoon: "Низкая энергия после обеда",
-      overestimation: "Переоценка возможностей"
+      overestimation: "Переоценка возможностей",
+      switching_overload: "Перегрузка переключениями",
+      admin_leakage: "Административная утечка",
+      unexpected_events: "Непредвиденные события",
+      procrastination: "Прокрастинация",
+      technical_blocks: "Технические блоки"
     },
     candidateKinds: {
       reduce_scope: "Сократить объём",

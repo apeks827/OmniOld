@@ -206,7 +206,12 @@ export const en: Translations = {
       focus_fragmentation: "Focus Fragmentation",
       unexpected_meetings: "Unexpected Meetings",
       low_energy_afternoon: "Low Energy Afternoon",
-      overestimation: "Overestimation"
+      overestimation: "Overestimation",
+      switching_overload: "Switching Overload",
+      admin_leakage: "Administrative Leakage",
+      unexpected_events: "Unexpected Events",
+      procrastination: "Procrastination",
+      technical_blocks: "Technical Blocks"
     },
     candidateKinds: {
       reduce_scope: "Reduce Scope",

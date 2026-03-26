@@ -41,10 +41,14 @@ class OrchestrationService:
         - Acquires lock via orchestration_scope_locks
         - Resumes existing run if found (failed/running)
         - Creates new run if none exists
-        - Executes steps linearly (no DAG yet)
+        - Executes steps with dependency resolution
+        - Passes context between steps via output_summary_json
         - Supports resume (skips completed steps)
         - Uses IMMEDIATE transactions per step
         """
+        
+        # Initialize orchestration context
+        context: Dict[str, Any] = metadata.copy() if metadata else {}
         
         # 1. Check for existing run to resume
         existing_run = await self.repository.find_active_run(scope_key)
@@ -102,9 +106,31 @@ class OrchestrationService:
             # Update run status to running
             await self.repository.update_run(run_id, status=OrchestrationStatus.RUNNING)
             
-            # Execute steps linearly
-            for step_def in pipeline_def.steps:
-                await self._execute_step(run_id, step_def, scope_key)
+            # Hydrate context from already completed steps (resume support)
+            context = await self._build_execution_context(run_id, context)
+            
+            # Execute steps respecting dependency graph
+            pending_steps = {step_def.name: step_def for step_def in pipeline_def.steps}
+            executed_in_pass = True
+            
+            while pending_steps and executed_in_pass:
+                executed_in_pass = False
+                
+                for step_name, step_def in list(pending_steps.items()):
+                    if not await self._dependencies_satisfied(run_id, step_def):
+                        continue
+                    
+                    await self._execute_step(run_id, step_def, scope_key, context)
+                    context = await self._build_execution_context(run_id, context)
+                    pending_steps.pop(step_name)
+                    executed_in_pass = True
+            
+            if pending_steps:
+                unresolved = ", ".join(sorted(pending_steps.keys()))
+                raise DatabaseError(f"Could not resolve dependencies for steps: {unresolved}")
+            
+            # Final context refresh after execution
+            context = await self._build_execution_context(run_id, context)
             
             # Update run status to completed
             run = await self.repository.get_run(run_id)
@@ -133,7 +159,8 @@ class OrchestrationService:
         self,
         run_id: str,
         step_def: StepDefinition,
-        scope_key: str
+        scope_key: str,
+        context: Dict[str, Any]
     ) -> None:
         """Execute a single step with transaction boundary."""
         step_name = step_def.name
@@ -176,7 +203,7 @@ class OrchestrationService:
         try:
             # Execute step function
             logger.info(f"Executing step {step_name} (attempt {attempt_number})")
-            result = await step_fn(run_id, scope_key, {})
+            result = await step_fn(run_id, scope_key, context)
             
             # Mark attempt as completed
             await self.repository.update_attempt(
@@ -239,3 +266,32 @@ class OrchestrationService:
         """Count failed steps in a run."""
         steps = await self.repository.list_steps(run_id)
         return sum(1 for s in steps if s.status == OrchestrationStatus.FAILED)
+
+    async def _dependencies_satisfied(self, run_id: str, step_def: StepDefinition) -> bool:
+        """Check if all dependencies for a step are completed."""
+        if not step_def.depends_on:
+            return True
+        
+        for dep_name in step_def.depends_on:
+            dep_step = await self.repository.get_step(run_id, dep_name)
+            if not dep_step or dep_step.status != OrchestrationStatus.COMPLETED:
+                return False
+        return True
+
+    async def _build_execution_context(self, run_id: str, base_context: Dict[str, Any]) -> Dict[str, Any]:
+        """Aggregate output_summary_json from completed steps into context."""
+        context = base_context.copy()
+        steps = await self.repository.list_steps(run_id)
+        
+        for step in steps:
+            if step.status == OrchestrationStatus.COMPLETED and step.output_summary_json:
+                try:
+                    summary = json.loads(step.output_summary_json)
+                    if isinstance(summary, dict):
+                        # Merge step summary into context under its own name
+                        context[step.step_name] = summary
+                except json.JSONDecodeError:
+                    logger.warning(f"Failed to parse output_summary_json for step {step.step_name}")
+        
+        return context
+

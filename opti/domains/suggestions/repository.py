@@ -110,6 +110,31 @@ class SuggestionsRepository:
         except Exception as e:
             raise DatabaseError(f"Failed to create daily review: {e}")
 
+    async def update_daily_review(self, review: DailyReview) -> DailyReview:
+        try:
+            query = """
+                UPDATE daily_reviews
+                SET summary_text = ?,
+                    primary_bottleneck = ?,
+                    contributing_factors_json = ?,
+                    evidence_refs_json = ?
+                WHERE id = ?
+            """
+            params = [
+                review.summary_text,
+                review.primary_bottleneck.value,
+                _serialize_list(review.contributing_factors),
+                _serialize_list(review.evidence_refs),
+                review.id
+            ]
+
+            await self.connection.execute(query, params)
+            await self.connection.commit()
+
+            return review
+        except Exception as e:
+            raise DatabaseError(f"Failed to update daily review: {e}")
+
     async def get_daily_review_by_date(self, date_str: str) -> Optional[DailyReview]:
         try:
             query = "SELECT * FROM daily_reviews WHERE date = ?"

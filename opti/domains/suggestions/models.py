@@ -11,11 +11,16 @@ from pydantic import BaseModel, Field
 
 class BottleneckType(str, Enum):
     """Allowed bottleneck taxonomy."""
-    CAPACITY_MISMATCH = "capacity_mismatch"
-    FOCUS_FRAGMENTATION = "focus_fragmentation"
-    UNEXPECTED_MEETINGS = "unexpected_meetings"
-    LOW_ENERGY_AFTERNOON = "low_energy_afternoon"
-    OVERESTIMATION = "overestimation"
+    CAPACITY_MISMATCH = "capacity_mismatch"          # Planned too much for available capacity
+    FOCUS_FRAGMENTATION = "focus_fragmentation"      # Unable to maintain focus on deep work
+    UNEXPECTED_MEETINGS = "unexpected_meetings"      # Unplanned meetings disrupted the day
+    LOW_ENERGY_AFTERNOON = "low_energy_afternoon"    # Low energy affected execution
+    OVERESTIMATION = "overestimation"                # Tasks took longer than estimated
+    SWITCHING_OVERLOAD = "switching_overload"        # Too much context switching
+    ADMIN_LEAKAGE = "admin_leakage"                  # Administrative tasks took too much time
+    UNEXPECTED_EVENTS = "unexpected_events"          # Unplanned events disrupted the day
+    PROCRASTINATION = "procrastination"              # Delayed starting or completing tasks
+    TECHNICAL_BLOCKS = "technical_blocks"            # Technical issues blocked progress
 
 
 class CandidateKind(str, Enum):

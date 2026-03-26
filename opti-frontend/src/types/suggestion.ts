@@ -5,7 +5,12 @@ export type BottleneckType =
   | 'focus_fragmentation'
   | 'unexpected_meetings'
   | 'low_energy_afternoon'
-  | 'overestimation';
+  | 'overestimation'
+  | 'switching_overload'
+  | 'admin_leakage'
+  | 'unexpected_events'
+  | 'procrastination'
+  | 'technical_blocks';
 
 export type CandidateKind =
   | 'reduce_scope'

@@ -3,10 +3,11 @@
 from opti.domains.orchestration.models import PipelineDefinition, StepDefinition
 
 DAILY_PIPELINE_STEPS = [
-    StepDefinition(name="inbox_batch"),
-    StepDefinition(name="daily_explanation"),
-    StepDefinition(name="task_scoring"),
-    StepDefinition(name="adaptive_suggestions"),
+    StepDefinition(name="inbox_batch", depends_on=[]),
+    StepDefinition(name="task_scoring", depends_on=["inbox_batch"]),
+    StepDefinition(name="daily_explanation", depends_on=["inbox_batch", "task_scoring"]),
+    StepDefinition(name="adaptive_suggestions", depends_on=["daily_explanation"]),
+    StepDefinition(name="daily_review_materialization", depends_on=["inbox_batch", "task_scoring", "daily_explanation"]),
 ]
 
 DAILY_PIPELINE = PipelineDefinition(

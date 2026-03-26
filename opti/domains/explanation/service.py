@@ -18,7 +18,7 @@ class ExplanationService:
     def __init__(self, llm_service: LLMService = None) -> None:
         self.llm_service = llm_service or LLMService()
 
-    async def explain_day_execution(self, day_key: str) -> DayExecutionExplanation:
+    async def explain_day_execution(self, day_key: str, orchestration_context: Optional[dict] = None) -> DayExecutionExplanation:
         """
         Explain why a day didn't close cleanly.
         
@@ -28,15 +28,19 @@ class ExplanationService:
         - Daily review artifacts
         - Energy/recovery state
         
-        Returns structured explanation with bottleneck analysis and suggestions.
+        Args:
+            day_key: Date string in YYYY-MM-DD format
+            orchestration_context: Context passed from orchestration steps
+        
+        Returns:
+            Structured explanation with bottleneck analysis and suggestions.
         """
         # Validate day_key format
         if not self._validate_day_key(day_key):
             raise ValidationError(f"Invalid day_key format: {day_key}. Expected YYYY-MM-DD.")
         
-        # TODO: Gather evidence from persisted artifacts
-        # For now, we'll use placeholder logic to demonstrate the structure
-        evidence = await self._gather_day_evidence(day_key)
+        # Gather evidence from persisted artifacts and orchestration context
+        evidence = await self._gather_day_evidence(day_key, orchestration_context)
         
         # Deterministic analysis first
         deterministic_analysis = self._analyze_deterministic(evidence)
@@ -99,7 +103,7 @@ class ExplanationService:
         except ValueError:
             return False
 
-    async def _gather_day_evidence(self, day_key: str) -> dict:
+    async def _gather_day_evidence(self, day_key: str, orchestration_context: Optional[dict] = None) -> dict:
         """
         Gather evidence from persisted artifacts for the given day.
         
@@ -109,10 +113,15 @@ class ExplanationService:
         - Daily review records
         - Energy/recovery logs
         
-        For now, returns placeholder data.
+        Additionally, it can incorporate orchestration context from prior steps:
+        - inbox_batch results
+        - task_scoring results
+        - other step outputs
+        
+        For now, returns placeholder data merged with orchestration context.
         """
-        # Placeholder evidence structure
-        return {
+        # Base placeholder evidence structure
+        evidence = {
             'day_key': day_key,
             'planned_tasks': 8,
             'completed_tasks': 5,
@@ -125,6 +134,32 @@ class ExplanationService:
             'admin_time_minutes': 120,
             'has_review': False,
         }
+        
+        # Merge orchestration context if available
+        if orchestration_context:
+            # Integrate inbox_batch data
+            inbox_data = orchestration_context.get('inbox_batch', {})
+            if inbox_data:
+                evidence['inbox_processed_count'] = inbox_data.get('processed_count', 0)
+                evidence['inbox_materialized_summary'] = inbox_data.get('materialized_summary', '')
+                # Adjust admin_time based on inbox processing workload
+                evidence['admin_time_minutes'] += inbox_data.get('processed_count', 0) * 15
+            
+            # Integrate task_scoring data
+            task_scoring_data = orchestration_context.get('task_scoring', {})
+            if task_scoring_data:
+                evidence['tasks_scored_count'] = task_scoring_data.get('tasks_scored_count', 0)
+                evidence['top_task_score'] = task_scoring_data.get('top_task_score', 0)
+                
+                # Higher task count suggests potential capacity mismatch
+                if task_scoring_data.get('tasks_scored_count', 0) > 20:
+                    evidence['planned_tasks'] += min(task_scoring_data.get('tasks_scored_count', 0) - 20, 10)
+            
+            # Integrate daily_review_materialization context if present
+            if 'daily_review_materialization' in orchestration_context:
+                evidence['has_review'] = True
+        
+        return evidence
 
     def _analyze_deterministic(self, evidence: dict) -> DayExecutionExplanation:
         """
