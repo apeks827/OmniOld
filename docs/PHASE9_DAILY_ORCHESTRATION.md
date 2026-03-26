@@ -1,6 +1,8 @@
 # PHASE 9: Daily Orchestration
 
-_Status: Proposed_
+_Status: In Progress — Stage 1 and Stage 2 completed_
+
+> See `STAGE2_DAILY_PIPELINE_STATUS.md` for the current reality-based status of the Stage 2 pipeline and component maturity.
 
 **Purpose**: To automate the daily workflow of Opti, creating a seamless rhythm of morning planning, midday adaptation, and evening reflection. This phase transforms Opti from a reactive tool into a proactive daily companion.
 
@@ -87,7 +89,7 @@ outbox_preparation ← notification_digest
 -   Retry and resume policies.
 -   Locking mechanism to prevent concurrent runs.
 
-### Stage 1: Backend - Orchestration Foundation
+### Stage 1: Backend - Orchestration Foundation [COMPLETED]
 
 **Goal**: Implement the core orchestration engine and persistence layer.
 
@@ -101,9 +103,10 @@ outbox_preparation ← notification_digest
 -   Step execution framework with status tracking and error capture.
 -   Unit tests for orchestration logic.
 
-### Stage 2: Backend - Daily Pipeline Definition
+### Stage 2: Backend - Daily Pipeline Definition [COMPLETED]
 
 **Goal**: Define and implement the daily pipeline with all required steps.
+**Current Status**: See [STAGE2_DAILY_PIPELINE_STATUS.md](./STAGE2_DAILY_PIPELINE_STATUS.md) for actual maturity.
 
 **Deliverables**:
 -   Daily pipeline configuration with step order and dependencies.
