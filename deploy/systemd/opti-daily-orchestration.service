@@ -1,0 +1,12 @@
+[Unit]
+Description=Opti Daily Orchestration Service
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/claw/.openclaw/workspace/opti
+Environment=PYTHONPATH=/home/claw/.openclaw/workspace/opti
+ExecStart=/home/claw/.openclaw/workspace/opti/scripts/run_daily_orchestration.sh
+StandardOutput=journal
+StandardError=journal
+Restart=no

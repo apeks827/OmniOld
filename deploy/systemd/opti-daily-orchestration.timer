@@ -1,0 +1,21 @@
+[Unit]
+Description=Run Opti Daily Orchestration at 06:00 local time
+
+[Timer]
+OnCalendar=*-*-* 06:00:00
+Persistent=true
+Unit=opti-daily-orchestration.service
+
+[Install]
+WantedBy=timers.target
+
+# Verify schedule with:
+# systemd-analyze calendar '*-*-* 06:00:00'
+# systemctl --user list-timers opti-daily-orchestration.timer
+
+# Manual run:
+# systemctl --user start opti-daily-orchestration.service
+# journalctl --user -u opti-daily-orchestration.service -n 100 --no-pager
+
+# Logs also written to:
+# /home/claw/.openclaw/workspace/opti/logs/daily-orchestration-YYYYMMDD.log

@@ -1,9 +1,10 @@
 # PHASE 9: Daily Orchestration
 
-_Status: In Progress — Stage 1, Stage 2, Stage 3, and Stage 4 completed_
+_Status: In Progress — Stage 1, Stage 2, Stage 3, Stage 4, and Stage 5 completed_
 
 > See `STAGE3_CONTEXT_COUPLING_IMPLEMENTATION.md` for the Stage 3 context coupling implementation.
 > See `STAGE4_GROUNDED_DAILY_REVIEW_IMPLEMENTATION.md` for the Stage 4 grounded daily review implementation.
+> See `STAGE5_SCHEDULING_AUTOMATION_IMPLEMENTATION.md` for the Stage 5 scheduling automation implementation.
 
 **Purpose**: To automate the daily workflow of Opti, creating a seamless rhythm of morning planning, midday adaptation, and evening reflection. This phase transforms Opti from a reactive tool into a proactive daily companion.
 
@@ -144,7 +145,24 @@ outbox_preparation ← notification_digest
 
 **Status**: See [STAGE4_GROUNDED_DAILY_REVIEW_IMPLEMENTATION.md](./STAGE4_GROUNDED_DAILY_REVIEW_IMPLEMENTATION.md) for detailed implementation notes.
 
-### Stage 5: Frontend - Orchestration Visibility
+### Stage 5: Scheduling Automation [COMPLETED]
+
+**Goal**: Add automatic daily execution for the orchestration pipeline using user-level systemd scheduling.
+
+**Delivered**:
+-   User-level `systemd` service for daily orchestration execution.
+-   User-level `systemd` timer configured for **06:00 local time**.
+-   `Persistent=true` catch-up behavior for missed scheduled runs.
+-   Shell wrapper script to prepare environment, invoke the orchestration CLI, and persist file logs.
+
+**Status**: See [STAGE5_SCHEDULING_AUTOMATION_IMPLEMENTATION.md](./STAGE5_SCHEDULING_AUTOMATION_IMPLEMENTATION.md) for implementation details.
+
+**Known MVP Debt**:
+-   First-class observability remains incomplete.
+-   Timer state and orchestration health are still too hidden in systemd/journal/logs.
+-   The next priority is UI-visible orchestration status.
+
+### Stage 6: Frontend - Orchestration Visibility
 
 **Goal**: Provide UI visibility into orchestration status and history.
 
