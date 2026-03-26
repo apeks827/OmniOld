@@ -59,6 +59,8 @@ export const ru = {
     descriptionPlaceholder: "Дополнительное описание задачи",
     priorityLabel: "Приоритет",
     dueDateLabel: "Срок выполнения",
+    durationLabel: "Длительность (минуты)",
+    durationPlaceholder: "например, 30, 60, 90",
     cancelButton: "Отменить",
     createButton: "Принять и создать задачу",
     creatingButton: "Создание..."

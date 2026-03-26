@@ -70,6 +70,20 @@
         />
       </div>
 
+      <div>
+        <label for="estimated_duration" class="block text-sm font-medium text-gray-700">Duration (minutes)</label>
+        <input
+          id="estimated_duration"
+          v-model.number="form.estimated_duration_minutes"
+          type="number"
+          min="5"
+          max="1440"
+          step="5"
+          class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+          placeholder="e.g., 30, 60, 90"
+        />
+      </div>
+
       <div class="flex items-center gap-3 pt-4">
         <button
           type="submit"
@@ -108,7 +122,8 @@ const getInitialForm = () => ({
   description: '',
   status: 'pending' as const,
   priority: 'medium' as const,
-  due_date: ''
+  due_date: '',
+  estimated_duration_minutes: null as number | null
 });
 
 const form = reactive(getInitialForm());
@@ -122,7 +137,8 @@ watch(
         description: task.description ?? '',
         status: task.status,
         priority: task.priority,
-        due_date: task.due_date ? toDateTimeLocal(task.due_date) : ''
+        due_date: task.due_date ? toDateTimeLocal(task.due_date) : '',
+        estimated_duration_minutes: task.estimated_duration_minutes ?? null
       });
     } else {
       Object.assign(form, getInitialForm());
@@ -150,7 +166,8 @@ async function handleSubmit() {
       description: form.description.trim() || null,
       status: form.status,
       priority: form.priority,
-      due_date: normalizeDueDate(form.due_date)
+      due_date: normalizeDueDate(form.due_date),
+      estimated_duration_minutes: form.estimated_duration_minutes
     };
 
     const updated = await tasksStore.updateTask(currentTask.value.id, payload);
@@ -165,7 +182,8 @@ async function handleSubmit() {
     description: form.description.trim() || null,
     status: form.status,
     priority: form.priority,
-    due_date: normalizeDueDate(form.due_date)
+    due_date: normalizeDueDate(form.due_date),
+    estimated_duration_minutes: form.estimated_duration_minutes
   };
 
   const created = await tasksStore.createTask(payload);

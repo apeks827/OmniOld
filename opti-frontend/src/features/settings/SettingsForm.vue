@@ -1,17 +1,17 @@
 <template>
   <div class="space-y-6">
     <!-- Theme Setting -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-      <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">{{ t.settings.appearance.title }}</h3>
+    <div class="bg-white rounded-lg border border-gray-200 p-6">
+      <h3 class="text-lg font-medium text-gray-900 mb-4">{{ t.settings.appearance.title }}</h3>
       <div class="space-y-4">
         <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          <label class="block text-sm font-medium text-gray-700 mb-2">
             {{ t.settings.appearance.theme }}
           </label>
           <select
             v-model="form.theme"
             @change="saveSetting('theme')"
-            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
           >
             <option value="system">{{ t.settings.theme.system }}</option>
             <option value="light">{{ t.settings.theme.light }}</option>
@@ -22,10 +22,10 @@
     </div>
 
     <!-- Notifications Setting -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-      <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">{{ t.settings.notifications.title }}</h3>
+    <div class="bg-white rounded-lg border border-gray-200 p-6">
+      <h3 class="text-lg font-medium text-gray-900 mb-4">{{ t.settings.notifications.title }}</h3>
       <div class="flex items-center justify-between">
-        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+        <span class="text-sm font-medium text-gray-700">
           {{ t.settings.notifications.enable }}
         </span>
         <button
@@ -69,17 +69,17 @@
     </div>
 
     <!-- Language Setting -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-      <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">{{ t.settings.language.title }}</h3>
+    <div class="bg-white rounded-lg border border-gray-200 p-6">
+      <h3 class="text-lg font-medium text-gray-900 mb-4">{{ t.settings.language.title }}</h3>
       <div class="space-y-4">
         <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          <label class="block text-sm font-medium text-gray-700 mb-2">
             {{ t.settings.language.label }}
           </label>
           <select
             v-model="form.language"
             @change="saveSetting('language')"
-            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
           >
             <option value="ru">{{ t.settings.languageOptions.russian }}</option>
             <option value="en">{{ t.settings.languageOptions.english }}</option>
@@ -89,17 +89,17 @@
     </div>
 
     <!-- Date & Time Format Settings -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-      <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">{{ t.settings.dateTime.title }}</h3>
+    <div class="bg-white rounded-lg border border-gray-200 p-6">
+      <h3 class="text-lg font-medium text-gray-900 mb-4">{{ t.settings.dateTime.title }}</h3>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          <label class="block text-sm font-medium text-gray-700 mb-2">
             {{ t.settings.dateTime.dateFormat }}
           </label>
           <select
             v-model="form.date_format"
             @change="saveSetting('date_format')"
-            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
           >
             <option value="YYYY-MM-DD">YYYY-MM-DD</option>
             <option value="DD/MM/YYYY">DD/MM/YYYY</option>
@@ -108,13 +108,13 @@
           </select>
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          <label class="block text-sm font-medium text-gray-700 mb-2">
             {{ t.settings.dateTime.timeFormat }}
           </label>
           <select
             v-model="form.time_format"
             @change="saveSetting('time_format')"
-            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
           >
             <option value="24h">{{ t.settings.timeFormat.h24 }}</option>
             <option value="12h">{{ t.settings.timeFormat.h12 }}</option>

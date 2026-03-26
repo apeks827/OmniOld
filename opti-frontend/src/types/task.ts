@@ -19,6 +19,7 @@ export interface Task {
   priority: TaskPriority;
   due_date: string | null;
   completed_at: string | null;
+  estimated_duration_minutes: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -32,6 +33,7 @@ export interface TaskCreate {
   status?: TaskStatus;
   priority?: TaskPriority;
   due_date?: string | null;
+  estimated_duration_minutes?: number | null;
 }
 
 /**
@@ -44,6 +46,7 @@ export interface TaskUpdate {
   priority?: TaskPriority;
   due_date?: string | null;
   completed_at?: string | null;
+  estimated_duration_minutes?: number | null;
 }
 
 /**

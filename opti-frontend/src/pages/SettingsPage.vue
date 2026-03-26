@@ -1,8 +1,8 @@
 <template>
   <div class="px-6 py-8">
     <div class="mb-6">
-      <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">{{ t.settings.title }}</h1>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+      <h1 class="text-2xl font-semibold text-gray-900">{{ t.settings.title }}</h1>
+      <p class="mt-1 text-sm text-gray-500">
         {{ t.settings.subtitle }}
       </p>
     </div>

@@ -61,6 +61,8 @@ export const en: Translations = {
     descriptionPlaceholder: 'Optional task description',
     priorityLabel: 'Priority',
     dueDateLabel: 'Due Date',
+    durationLabel: 'Duration (minutes)',
+    durationPlaceholder: 'e.g., 30, 60, 90',
     cancelButton: 'Cancel',
     createButton: 'Accept & Create Task',
     creatingButton: 'Creating...'

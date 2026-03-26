@@ -206,12 +206,21 @@ class LLMService:
             "due_date": task.get("due_date"),
             "tags": task.get("tags") if isinstance(task.get("tags"), list) else [],
             "deadline_hint": task.get("deadline_hint"),
+            "estimated_duration_minutes": task.get("estimated_duration_minutes"),
         }
 
-        if normalized["priority"] not in {"low", "medium", "high"}:
+        if normalized["priority"] not in {"low", "medium", "high", "urgent"}:
             normalized["priority"] = "medium"
         if not normalized["title"]:
             normalized["title"] = "Untitled task"
+        
+        # Apply duration fallback heuristics if LLM didn't provide one
+        if not normalized["estimated_duration_minutes"]:
+            normalized["estimated_duration_minutes"] = self._estimate_duration_fallback(normalized["title"])
+        
+        # Apply priority heuristics for domestic/maintenance tasks
+        normalized["priority"] = self._adjust_priority_heuristic(normalized["title"], normalized["priority"])
+        
         return normalized
 
     def _is_usable_llm_task_draft(self, draft: Dict[str, Any], original_text: str) -> bool:
@@ -241,6 +250,7 @@ class LLMService:
             "due_date": None,
             "tags": [],
             "deadline_hint": None,
+            "estimated_duration_minutes": None,
         }
 
         text_lower = text.lower()
@@ -280,7 +290,66 @@ class LLMService:
             draft["title"] = sentences[0].strip()
             draft["description"] = sentences[1].strip()
 
+        # Apply duration fallback heuristics
+        draft["estimated_duration_minutes"] = self._estimate_duration_fallback(draft["title"])
+        
+        # Apply priority heuristics for domestic/maintenance tasks
+        draft["priority"] = self._adjust_priority_heuristic(draft["title"], draft["priority"])
+
         return draft
+
+    def _estimate_duration_fallback(self, title: str) -> Optional[int]:
+        """Estimate duration for common task types when LLM doesn't provide one."""
+        if not title:
+            return None
+        
+        title_lower = title.lower()
+        
+        # Tea, coffee, snack (15-20 min)
+        if any(word in title_lower for word in ["чай", "кофе", "tea", "coffee", "snack", "перекус"]):
+            return 15
+        
+        # Full meal (30-45 min)
+        if any(word in title_lower for word in ["обед", "ужин", "завтрак", "поесть", "lunch", "dinner", "breakfast", "meal", "eat"]):
+            return 35
+        
+        # Shower, grooming (15-20 min)
+        if any(word in title_lower for word in ["душ", "умыться", "shower", "wash", "grooming", "гигиена"]):
+            return 20
+        
+        # Quick cleaning (10-15 min)
+        if any(word in title_lower for word in ["убрать", "вынести мусор", "clean", "tidy", "trash"]):
+            return 15
+        
+        # Short call/check (10-15 min)
+        if any(word in title_lower for word in ["позвонить", "проверить", "call", "check", "sync"]):
+            return 15
+        
+        return None
+
+    def _adjust_priority_heuristic(self, title: str, current_priority: str) -> str:
+        """Adjust priority for domestic/maintenance tasks to 'low' unless urgent."""
+        if not title or current_priority in ["high", "urgent"]:
+            return current_priority
+        
+        title_lower = title.lower()
+        
+        # Domestic/maintenance task keywords
+        domestic_keywords = [
+            # Russian
+            "чай", "кофе", "перекус", "поесть", "обед", "ужин", "завтрак",
+            "душ", "умыться", "отдохнуть", "посмотреть", "почитать",
+            "убрать", "помыть", "постирать", "погладить", "вынести мусор",
+            # English
+            "tea", "coffee", "snack", "eat", "lunch", "dinner", "breakfast", "meal",
+            "shower", "wash", "rest", "relax", "watch", "read",
+            "clean", "tidy", "laundry", "iron", "trash", "organize"
+        ]
+        
+        if any(keyword in title_lower for keyword in domestic_keywords):
+            return "low"
+        
+        return current_priority
 
     def _calculate_confidence(self, text: str, task_draft: Dict[str, Any], lang: str) -> Dict[str, Any]:
         """Calculate confidence score using language-specific heuristics."""

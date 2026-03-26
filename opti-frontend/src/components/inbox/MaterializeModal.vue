@@ -5,13 +5,13 @@
     
     <!-- Modal -->
     <div class="flex min-h-full items-center justify-center p-4">
-      <div class="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-2xl">
+      <div class="relative bg-white rounded-lg shadow-xl w-full max-w-2xl">
         <!-- Header -->
-        <div class="flex items-center justify-between p-6 border-b dark:border-gray-700">
-          <h3 class="text-lg font-medium text-gray-900 dark:text-white">{{ t.materialize.title }}</h3>
+        <div class="flex items-center justify-between p-6 border-b">
+          <h3 class="text-lg font-medium text-gray-900">{{ t.materialize.title }}</h3>
           <button
             @click="closeModal"
-            class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+            class="text-gray-400 hover:text-gray-600 transition-colors"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -26,52 +26,52 @@
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               {{ t.materialize.originalText }}
             </label>
-            <div class="p-3 bg-gray-50 dark:bg-gray-700 rounded border dark:border-gray-600 text-sm text-gray-600 dark:text-gray-300">
+            <div class="p-3 bg-gray-50 rounded border text-sm text-gray-600">
               {{ item?.text || t.materialize.noTextAvailable }}
             </div>
           </div>
 
           <!-- Parsed Draft Data -->
           <div v-if="parsedDraft" class="border-l-4 border-blue-500 pl-4">
-            <h4 class="text-sm font-medium text-gray-900 dark:text-white mb-3">{{ t.materialize.aiDraftTitle }}</h4>
+            <h4 class="text-sm font-medium text-gray-900 mb-3">{{ t.materialize.aiDraftTitle }}</h4>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               <div>
-                <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ t.materialize.taskTitleLabel }}</label>
-                <p class="text-sm text-gray-900 dark:text-gray-200 bg-blue-50 dark:bg-gray-700 p-2 rounded">{{ parsedDraft.title }}</p>
+                <label class="block text-xs font-medium text-gray-500 mb-1">{{ t.materialize.taskTitleLabel }}</label>
+                <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded">{{ parsedDraft.title }}</p>
               </div>
               <div>
-                <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ t.materialize.priorityLabel }}</label>
-                <p class="text-sm text-gray-900 dark:text-gray-200 bg-blue-50 dark:bg-gray-700 p-2 rounded capitalize">{{ getPriorityLabel(parsedDraft.priority) }}</p>
+                <label class="block text-xs font-medium text-gray-500 mb-1">{{ t.materialize.priorityLabel }}</label>
+                <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded capitalize">{{ getPriorityLabel(parsedDraft.priority) }}</p>
               </div>
               <div v-if="parsedDraft.due_date">
-                <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ t.materialize.dueDateLabel }}</label>
-                <p class="text-sm text-gray-900 dark:text-gray-200 bg-blue-50 dark:bg-gray-700 p-2 rounded">{{ formatDate(parsedDraft.due_date) }}</p>
+                <label class="block text-xs font-medium text-gray-500 mb-1">{{ t.materialize.dueDateLabel }}</label>
+                <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded">{{ formatDate(parsedDraft.due_date) }}</p>
               </div>
               <div>
-                <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Status</label>
-                <p class="text-sm text-gray-900 dark:text-gray-200 bg-blue-50 dark:bg-gray-700 p-2 rounded">{{ t.tasks.status.pending }}</p>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Status</label>
+                <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded">{{ t.tasks.status.pending }}</p>
               </div>
             </div>
             <div v-if="parsedDraft.description">
-              <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ t.materialize.descriptionLabel }}</label>
-              <p class="text-sm text-gray-900 dark:text-gray-200 bg-blue-50 dark:bg-gray-700 p-2 rounded">{{ parsedDraft.description }}</p>
+              <label class="block text-xs font-medium text-gray-500 mb-1">{{ t.materialize.descriptionLabel }}</label>
+              <p class="text-sm text-gray-900 bg-blue-50 p-2 rounded">{{ parsedDraft.description }}</p>
             </div>
           </div>
 
           <!-- Editable Form Fields -->
-          <div class="pt-4 border-t dark:border-gray-700">
-            <h4 class="text-sm font-medium text-gray-900 dark:text-white mb-3">{{ t.materialize.editDetailsTitle }}</h4>
+          <div class="pt-4 border-t">
+            <h4 class="text-sm font-medium text-gray-900 mb-3">{{ t.materialize.editDetailsTitle }}</h4>
             
             <!-- Title Input -->
             <div class="mb-4">
-              <label for="title" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label for="title" class="block text-sm font-medium text-gray-700 mb-2">
                 {{ t.materialize.taskTitleLabel }} <span class="text-red-500">{{ t.materialize.taskTitleRequired }}</span>
               </label>
               <input
                 id="title"
                 v-model="form.title"
                 type="text"
-                class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
                 :placeholder="t.materialize.taskTitlePlaceholder"
                 required
               />
@@ -80,14 +80,14 @@
 
             <!-- Description Input -->
             <div class="mb-4">
-              <label for="description" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label for="description" class="block text-sm font-medium text-gray-700 mb-2">
                 {{ t.materialize.descriptionLabel }}
               </label>
               <textarea
                 id="description"
                 v-model="form.description"
                 rows="3"
-                class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
                 :placeholder="t.materialize.descriptionPlaceholder"
               ></textarea>
             </div>
@@ -95,13 +95,13 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <!-- Priority Select -->
               <div>
-                <label for="priority" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label for="priority" class="block text-sm font-medium text-gray-700 mb-2">
                   {{ t.materialize.priorityLabel }}
                 </label>
                 <select
                   id="priority"
                   v-model="form.priority"
-                  class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
                 >
                   <option value="low">{{ t.priority.low }}</option>
                   <option value="medium">{{ t.priority.medium }}</option>
@@ -112,25 +112,42 @@
 
               <!-- Due Date Input -->
               <div>
-                <label for="due_date" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label for="due_date" class="block text-sm font-medium text-gray-700 mb-2">
                   {{ t.materialize.dueDateLabel }}
                 </label>
                 <input
                   id="due_date"
                   v-model="form.due_date"
                   type="date"
-                  class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
                 />
               </div>
+            </div>
+
+            <!-- Duration Input -->
+            <div class="mt-4">
+              <label for="estimated_duration" class="block text-sm font-medium text-gray-700 mb-2">
+                {{ t.materialize.durationLabel }}
+              </label>
+              <input
+                id="estimated_duration"
+                v-model.number="form.estimated_duration_minutes"
+                type="number"
+                min="5"
+                max="1440"
+                step="5"
+                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
+                :placeholder="t.materialize.durationPlaceholder"
+              />
             </div>
           </div>
         </div>
 
         <!-- Footer -->
-        <div class="flex items-center justify-end gap-3 p-6 border-t dark:border-gray-700">
+        <div class="flex items-center justify-end gap-3 p-6 border-t">
           <button
             @click="closeModal"
-            class="px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+            class="px-4 py-2 text-sm text-gray-700 hover:text-gray-900 transition-colors"
           >
             {{ t.materialize.cancelButton }}
           </button>
@@ -181,11 +198,13 @@ const form = reactive<{
   description: string;
   priority: TaskPriority;
   due_date: string;
+  estimated_duration_minutes: number | null;
 }>({
   title: '',
   description: '',
   priority: 'medium',
-  due_date: ''
+  due_date: '',
+  estimated_duration_minutes: null
 });
 
 const errors = reactive({
@@ -228,6 +247,7 @@ watch(() => props.item, (newItem) => {
       form.title = parsedDraft.value.title || newItem.text;
       form.description = parsedDraft.value.description || '';
       form.priority = parsedDraft.value.priority || 'medium';
+      form.estimated_duration_minutes = parsedDraft.value.estimated_duration_minutes || null;
       if (parsedDraft.value.due_date) {
         form.due_date = new Date(parsedDraft.value.due_date).toISOString().split('T')[0];
       }
@@ -265,7 +285,8 @@ const createTask = async () => {
       title: form.title.trim(),
       description: form.description.trim() || null,
       priority: form.priority,
-      due_date: form.due_date ? new Date(form.due_date).toISOString() : null
+      due_date: form.due_date ? new Date(form.due_date).toISOString() : null,
+      estimated_duration_minutes: form.estimated_duration_minutes
     });
 
     // Reset form and close modal
@@ -288,6 +309,7 @@ const resetForm = () => {
   form.description = '';
   form.priority = 'medium';
   form.due_date = '';
+  form.estimated_duration_minutes = null;
   errors.title = '';
 };
 
