@@ -36,7 +36,7 @@
       </div>
     </div>
 
-    <div class="max-w-3xl">
+    <div class="max-w-5xl space-y-8">
       <!-- Loading State -->
       <div v-if="settingsStore.loading && !settingsStore.hasSettings" class="py-12 flex justify-center">
         <svg class="animate-spin h-8 w-8 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -47,6 +47,9 @@
 
       <!-- Settings Form -->
       <SettingsForm v-else />
+
+      <!-- Daily Orchestration Visibility -->
+      <OrchestrationSection />
     </div>
   </div>
 </template>
@@ -56,6 +59,7 @@ import { onMounted, onUnmounted } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useLanguage } from '@/composables/useLanguage'
 import SettingsForm from '@/features/settings/SettingsForm.vue'
+import OrchestrationSection from '@/features/orchestration/OrchestrationSection.vue'
 
 const settingsStore = useSettingsStore()
 const { t } = useLanguage()

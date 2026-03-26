@@ -1,24 +1,27 @@
 """Orchestration repository (SQL only)."""
 
 from datetime import datetime
-from typing import Optional, List, Any
+from typing import Any, Dict, List, Optional
 import logging
+
 import aiosqlite
 
+from opti.core.errors import DatabaseError, NotFoundError
 from opti.domains.orchestration.models import (
     OrchestrationRun,
+    OrchestrationScopeLock,
+    OrchestrationStatus,
     OrchestrationStep,
     OrchestrationStepAttempt,
-    OrchestrationScopeLock,
-    OrchestrationStatus
 )
-from opti.core.errors import DatabaseError, NotFoundError
 
 logger = logging.getLogger(__name__)
+
 
 def _to_iso(dt: Optional[datetime]) -> Optional[str]:
     """Convert datetime to ISO string."""
     return dt.isoformat() if dt else None
+
 
 def _from_iso(value: Optional[str]) -> Optional[datetime]:
     """Convert ISO string to datetime."""
@@ -28,6 +31,7 @@ def _from_iso(value: Optional[str]) -> Optional[datetime]:
         return datetime.fromisoformat(value)
     except (ValueError, TypeError):
         return None
+
 
 class OrchestrationRepository:
     """Repository for orchestration data operations."""
@@ -46,7 +50,7 @@ class OrchestrationRepository:
             steps_total=row["steps_total"],
             steps_completed=row["steps_completed"],
             steps_failed=row["steps_failed"],
-            metadata_json=row["metadata_json"]
+            metadata_json=row["metadata_json"],
         )
 
     def _row_to_step(self, row: Any) -> OrchestrationStep:
@@ -59,7 +63,7 @@ class OrchestrationRepository:
             output_summary_json=row["output_summary_json"],
             started_at=_from_iso(row["started_at"]),
             finished_at=_from_iso(row["finished_at"]),
-            attempt_count=row["attempt_count"]
+            attempt_count=row["attempt_count"],
         )
 
     def _row_to_attempt(self, row: Any) -> OrchestrationStepAttempt:
@@ -73,7 +77,15 @@ class OrchestrationRepository:
             error_message=row["error_message"],
             error_details_json=row["error_details_json"],
             started_at=_from_iso(row["started_at"]),
-            finished_at=_from_iso(row["finished_at"])
+            finished_at=_from_iso(row["finished_at"]),
+        )
+
+    def _row_to_lock(self, row: Any) -> OrchestrationScopeLock:
+        return OrchestrationScopeLock(
+            scope_key=row["scope_key"],
+            run_id=row["run_id"],
+            heartbeat_at=_from_iso(row["heartbeat_at"]),
+            expires_at=_from_iso(row["expires_at"]),
         )
 
     # --- Runs ---
@@ -82,14 +94,22 @@ class OrchestrationRepository:
         try:
             query = """
                 INSERT INTO orchestration_runs (
-                    run_id, pipeline_type, scope_key, status, started_at, 
-                    steps_total, metadata_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    run_id, pipeline_type, scope_key, status, started_at,
+                    finished_at, steps_total, steps_completed, steps_failed, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 RETURNING *
             """
             params = [
-                run.run_id, run.pipeline_type, run.scope_key, run.status.value,
-                _to_iso(run.started_at), run.steps_total, run.metadata_json
+                run.run_id,
+                run.pipeline_type,
+                run.scope_key,
+                run.status.value,
+                _to_iso(run.started_at),
+                _to_iso(run.finished_at),
+                run.steps_total,
+                run.steps_completed,
+                run.steps_failed,
+                run.metadata_json,
             ]
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
@@ -108,8 +128,8 @@ class OrchestrationRepository:
 
     async def update_run(self, run_id: str, **kwargs) -> OrchestrationRun:
         try:
-            updates = []
-            params = []
+            updates: list[str] = []
+            params: list[Any] = []
             for field, value in kwargs.items():
                 if field == "status" and isinstance(value, OrchestrationStatus):
                     value = value.value
@@ -117,10 +137,10 @@ class OrchestrationRepository:
                     value = _to_iso(value)
                 updates.append(f"{field} = ?")
                 params.append(value)
-            
+
             if not updates:
                 return await self.get_run(run_id)
-            
+
             params.append(run_id)
             query = f"UPDATE orchestration_runs SET {', '.join(updates)} WHERE run_id = ? RETURNING *"
             cursor = await self.connection.execute(query, params)
@@ -133,14 +153,58 @@ class OrchestrationRepository:
     async def find_active_run(self, scope_key: str) -> Optional[OrchestrationRun]:
         """Find an existing failed or running run for a scope key."""
         query = """
-            SELECT * FROM orchestration_runs 
-            WHERE scope_key = ? 
-            AND status IN ('running', 'failed', 'pending')
+            SELECT * FROM orchestration_runs
+            WHERE scope_key = ?
+              AND status IN ('running', 'failed', 'pending')
             ORDER BY started_at DESC LIMIT 1
         """
         cursor = await self.connection.execute(query, (scope_key,))
         row = await cursor.fetchone()
         return self._row_to_run(row) if row else None
+
+    async def get_latest_run(self, pipeline_type: str = "daily_orchestration") -> Optional[OrchestrationRun]:
+        query = """
+            SELECT * FROM orchestration_runs
+            WHERE pipeline_type = ?
+            ORDER BY started_at DESC, rowid DESC
+            LIMIT 1
+        """
+        cursor = await self.connection.execute(query, (pipeline_type,))
+        row = await cursor.fetchone()
+        return self._row_to_run(row) if row else None
+
+    async def list_runs(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+        status_filter: Optional[str] = None,
+        pipeline_type: str = "daily_orchestration",
+    ) -> tuple[List[OrchestrationRun], int]:
+        where = ["pipeline_type = ?"]
+        params: list[Any] = [pipeline_type]
+
+        if status_filter:
+            where.append("status = ?")
+            params.append(status_filter)
+
+        where_sql = " AND ".join(where)
+
+        list_query = f"""
+            SELECT * FROM orchestration_runs
+            WHERE {where_sql}
+            ORDER BY started_at DESC, rowid DESC
+            LIMIT ? OFFSET ?
+        """
+        list_params = [*params, limit, offset]
+        cursor = await self.connection.execute(list_query, list_params)
+        rows = await cursor.fetchall()
+
+        count_query = f"SELECT COUNT(*) AS count FROM orchestration_runs WHERE {where_sql}"
+        count_cursor = await self.connection.execute(count_query, params)
+        count_row = await count_cursor.fetchone()
+        total = count_row["count"] if count_row else 0
+
+        return [self._row_to_run(row) for row in rows], total
 
     # --- Steps ---
 
@@ -148,13 +212,21 @@ class OrchestrationRepository:
         try:
             query = """
                 INSERT INTO orchestration_steps (
-                    run_id, step_name, status, depends_on_json, idempotency_key
-                ) VALUES (?, ?, ?, ?, ?)
+                    run_id, step_name, status, depends_on_json, idempotency_key,
+                    output_summary_json, started_at, finished_at, attempt_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 RETURNING *
             """
             params = [
-                step.run_id, step.step_name, step.status.value, 
-                step.depends_on_json, step.idempotency_key
+                step.run_id,
+                step.step_name,
+                step.status.value,
+                step.depends_on_json,
+                step.idempotency_key,
+                step.output_summary_json,
+                _to_iso(step.started_at),
+                _to_iso(step.finished_at),
+                step.attempt_count,
             ]
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
@@ -179,8 +251,8 @@ class OrchestrationRepository:
 
     async def update_step(self, run_id: str, step_name: str, **kwargs) -> OrchestrationStep:
         try:
-            updates = []
-            params = []
+            updates: list[str] = []
+            params: list[Any] = []
             for field, value in kwargs.items():
                 if field == "status" and isinstance(value, OrchestrationStatus):
                     value = value.value
@@ -188,18 +260,46 @@ class OrchestrationRepository:
                     value = _to_iso(value)
                 updates.append(f"{field} = ?")
                 params.append(value)
-            
+
             if not updates:
                 return await self.get_step(run_id, step_name)
-            
+
             params.extend([run_id, step_name])
-            query = f"UPDATE orchestration_steps SET {', '.join(updates)} WHERE run_id = ? AND step_name = ? RETURNING *"
+            query = (
+                f"UPDATE orchestration_steps SET {', '.join(updates)} "
+                "WHERE run_id = ? AND step_name = ? RETURNING *"
+            )
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
             await self.connection.commit()
             return self._row_to_step(row)
         except Exception as e:
             raise DatabaseError(f"Failed to update orchestration step {step_name} in run {run_id}: {e}")
+
+    async def bulk_update_step_statuses(
+        self,
+        run_id: str,
+        step_names: List[str],
+        status: OrchestrationStatus,
+        finished_at: Optional[datetime] = None,
+    ) -> None:
+        if not step_names:
+            return
+
+        try:
+            placeholders = ", ".join(["?"] * len(step_names))
+            params: list[Any] = [status.value, _to_iso(finished_at), run_id, *step_names]
+            query = f"""
+                UPDATE orchestration_steps
+                SET status = ?, finished_at = COALESCE(finished_at, ?)
+                WHERE run_id = ?
+                  AND step_name IN ({placeholders})
+                  AND status IN ('pending', 'running')
+            """
+            await self.connection.execute(query, params)
+            await self.connection.commit()
+        except Exception as e:
+            raise DatabaseError(f"Failed to bulk update orchestration steps in run {run_id}: {e}")
 
     # --- Attempts ---
 
@@ -212,9 +312,14 @@ class OrchestrationRepository:
                 RETURNING *
             """
             params = [
-                attempt.run_id, attempt.step_name, attempt.attempt_number, 
-                attempt.status.value, attempt.error_code, attempt.error_message,
-                attempt.error_details_json, _to_iso(attempt.started_at)
+                attempt.run_id,
+                attempt.step_name,
+                attempt.attempt_number,
+                attempt.status.value,
+                attempt.error_code,
+                attempt.error_message,
+                attempt.error_details_json,
+                _to_iso(attempt.started_at),
             ]
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
@@ -225,8 +330,8 @@ class OrchestrationRepository:
 
     async def update_attempt(self, attempt_id: int, **kwargs) -> OrchestrationStepAttempt:
         try:
-            updates = []
-            params = []
+            updates: list[str] = []
+            params: list[Any] = []
             for field, value in kwargs.items():
                 if field == "status" and isinstance(value, OrchestrationStatus):
                     value = value.value
@@ -234,15 +339,37 @@ class OrchestrationRepository:
                     value = _to_iso(value)
                 updates.append(f"{field} = ?")
                 params.append(value)
-            
+
             params.append(attempt_id)
-            query = f"UPDATE orchestration_step_attempts SET {', '.join(updates)} WHERE attempt_id = ? RETURNING *"
+            query = (
+                f"UPDATE orchestration_step_attempts SET {', '.join(updates)} "
+                "WHERE attempt_id = ? RETURNING *"
+            )
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
             await self.connection.commit()
             return self._row_to_attempt(row)
         except Exception as e:
             raise DatabaseError(f"Failed to update orchestration step attempt {attempt_id}: {e}")
+
+    async def list_attempts_for_run(self, run_id: str) -> List[OrchestrationStepAttempt]:
+        query = """
+            SELECT * FROM orchestration_step_attempts
+            WHERE run_id = ?
+            ORDER BY step_name ASC, attempt_number ASC, attempt_id ASC
+        """
+        cursor = await self.connection.execute(query, (run_id,))
+        rows = await cursor.fetchall()
+        return [self._row_to_attempt(row) for row in rows]
+
+    def group_attempts_by_step(
+        self,
+        attempts: List[OrchestrationStepAttempt],
+    ) -> Dict[str, List[OrchestrationStepAttempt]]:
+        grouped: Dict[str, List[OrchestrationStepAttempt]] = {}
+        for attempt in attempts:
+            grouped.setdefault(attempt.step_name, []).append(attempt)
+        return grouped
 
     # --- Locks ---
 
@@ -253,12 +380,9 @@ class OrchestrationRepository:
         """
         now = datetime.now()
         expires_at = _to_iso(datetime.fromtimestamp(now.timestamp() + expiry_minutes * 60))
-        
+
         try:
-            # Wrap in IMMEDIATE transaction to prevent race conditions
             await self.connection.execute("BEGIN IMMEDIATE")
-            
-            # 1. Try to insert
             insert_query = """
                 INSERT INTO orchestration_scope_locks (scope_key, run_id, heartbeat_at, expires_at)
                 VALUES (?, ?, ?, ?)
@@ -267,25 +391,24 @@ class OrchestrationRepository:
             await self.connection.commit()
             return True
         except aiosqlite.IntegrityError:
-            # Rollback on integrity error
             await self.connection.rollback()
-            
-            # 2. Check for zombie lock recovery
             await self.connection.execute("BEGIN IMMEDIATE")
             select_query = "SELECT expires_at, run_id FROM orchestration_scope_locks WHERE scope_key = ?"
             cursor = await self.connection.execute(select_query, (scope_key,))
             row = await cursor.fetchone()
-            
+
             if row:
                 if row["run_id"] == run_id:
                     await self.connection.commit()
-                    return True # Already held by us
-                
+                    return True
+
                 exp = _from_iso(row["expires_at"])
                 if exp and exp < now:
                     logger.warning(f"Clearing zombie lock for scope {scope_key} (expired at {exp})")
-                    await self.connection.execute("DELETE FROM orchestration_scope_locks WHERE scope_key = ?", (scope_key,))
-                    # Retry insert
+                    await self.connection.execute(
+                        "DELETE FROM orchestration_scope_locks WHERE scope_key = ?",
+                        (scope_key,),
+                    )
                     try:
                         insert_retry_query = """
                             INSERT INTO orchestration_scope_locks (scope_key, run_id, heartbeat_at, expires_at)
@@ -303,7 +426,7 @@ class OrchestrationRepository:
     async def release_lock(self, scope_key: str, run_id: str) -> None:
         await self.connection.execute(
             "DELETE FROM orchestration_scope_locks WHERE scope_key = ? AND run_id = ?",
-            (scope_key, run_id)
+            (scope_key, run_id),
         )
         await self.connection.commit()
 
@@ -312,6 +435,9 @@ class OrchestrationRepository:
         expires_at = _to_iso(datetime.fromtimestamp(now.timestamp() + expiry_minutes * 60))
         await self.connection.execute(
             "UPDATE orchestration_scope_locks SET heartbeat_at = ?, expires_at = ? WHERE scope_key = ? AND run_id = ?",
-            (_to_iso(now), expires_at, scope_key, run_id)
+            (_to_iso(now), expires_at, scope_key, run_id),
         )
         await self.connection.commit()
+
+
+__all__ = ["OrchestrationRepository"]

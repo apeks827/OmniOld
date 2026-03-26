@@ -10,6 +10,7 @@ from opti.api.v1.settings import router as settings_router
 from opti.api.v1.suggestions import router as suggestions_router
 from opti.api.v1.inbox import router as inbox_router
 from opti.api.v1.explanation import router as explanation_router
+from opti.api.v1.orchestration import router as orchestration_router
 from opti.core.errors import AppError, error_to_dict
 from opti.core.logging import get_logger
 
@@ -28,6 +29,7 @@ api_router.include_router(settings_router)
 api_router.include_router(suggestions_router)
 api_router.include_router(inbox_router)
 api_router.include_router(explanation_router)
+api_router.include_router(orchestration_router)
 
 
 # Global exception handler for AppError
