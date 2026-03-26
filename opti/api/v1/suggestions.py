@@ -335,7 +335,30 @@ def _detail_message(detail) -> str:
 
 
 def _serialize_generated_adaptation_candidates(candidates):
-    return candidates
+    """Serialize generated adaptation candidates from payload dicts to API response format."""
+    from opti.domains.suggestions.models import AdaptationCandidate, CandidateKind, SuggestionStatus, AdaptationActionSpec
+    
+    result = []
+    for c in candidates:
+        # Convert dict to AdaptationCandidate model for consistent serialization
+        action_spec = None
+        if c.get("action_spec"):
+            action_spec = AdaptationActionSpec.model_validate(c["action_spec"])
+        
+        candidate = AdaptationCandidate(
+            id="pending",  # Not yet persisted
+            review_id="pending",
+            candidate_kind=CandidateKind(c["candidate_kind"]),
+            target_ref=c.get("target_ref"),
+            proposed_change=c["proposed_change"],
+            reason_summary=c["reason_summary"],
+            status=SuggestionStatus.PENDING,
+            action_spec=action_spec,
+        )
+        
+        result.append(_serialize_adaptation_candidate_with_acceptance(candidate))
+    
+    return result
 
 
 def _serialize_generated_task_candidates(candidates):
@@ -352,6 +375,15 @@ def _serialize_generated_payload(payload):
 
 def _serialize_stored_review(review, adaptation_candidates, task_candidates):
     return _serialize_daily_review_payload(review, adaptation_candidates, task_candidates)
+
+
+
+def _serialize_generated_payload_from_stored_review(review, adaptation_candidates, task_candidates):
+    return {
+        "execution_explanation": _serialize_execution_explanation(review),
+        "adaptation_candidates": _serialize_adaptation_candidates(adaptation_candidates),
+        "task_candidates": _serialize_task_candidates(task_candidates),
+    }
 
 
 def _adaptation_accept_conflict_http(candidate):
@@ -511,37 +543,24 @@ async def generate_daily_review(
             llm_service=llm_service
         )
         
-        # Generate suggestions
-        payload = await service.generate_for_review(date, language)
-        
-        return {
-            "execution_explanation": {
-                "summary_text": payload.execution_explanation.summary_text,
-                "primary_bottleneck": payload.execution_explanation.primary_bottleneck.value,
-                "contributing_factors": [f.value for f in payload.execution_explanation.contributing_factors],
-                "evidence_refs": payload.execution_explanation.evidence_refs
-            },
-            "adaptation_candidates": [
-                {
-                    "id": c.id,
-                    "candidate_kind": c.candidate_kind.value,
-                    "target_ref": c.target_ref,
-                    "proposed_change": c.proposed_change,
-                    "reason_summary": c.reason_summary,
-                    "status": c.status.value,
-                    "can_accept": c.can_accept,
-                    "acceptance": _adaptation_acceptance_detail(c),
-                    "action_spec": c.action_spec.model_dump() if c.action_spec else None,
-                    "applied_entity_type": c.applied_entity_type,
-                    "applied_entity_id": c.applied_entity_id,
-                    "applied_result": c.applied_result.model_dump() if c.applied_result else None,
-                    "applied_at": c.applied_at.isoformat() if c.applied_at else None,
-                    "created_at": c.created_at.isoformat(),
-                }
-                for c in payload.adaptation_candidates
-            ],
-            "task_candidates": payload.task_candidates
-        }
+        # Generate and persist suggestions
+        await service.generate_for_review(date, language)
+
+        # Fetch the persisted review with real candidate IDs
+        review = await suggestions_repo.get_daily_review_by_date(date)
+        if not review:
+            raise HTTPException(status_code=500, detail="Failed to persist review")
+
+        adaptation_candidates = await suggestions_repo.list_adaptation_candidates(review.id)
+        task_candidates = await suggestions_repo.list_task_candidates(review.id)
+
+        # Return the generated payload shape expected by the API, but populated
+        # from persisted entities so candidate IDs match the database.
+        return _serialize_generated_payload_from_stored_review(
+            review,
+            adaptation_candidates,
+            task_candidates,
+        )
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate suggestions: {str(e)}")

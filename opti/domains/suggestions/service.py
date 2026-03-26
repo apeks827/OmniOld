@@ -153,7 +153,7 @@ class PlanExplanationService:
         
         # 3. Fallback to deterministic if LLM failed
         if not payload:
-            payload = self._generate_deterministic_fallback(target_date, metrics, user_language)
+            payload = self._generate_deterministic_fallback(target_date, metrics, evidence, user_language)
             
         # 4. Save results to Repository
         await self._persist_suggestions(review_id, target_date, payload)
@@ -240,6 +240,13 @@ class PlanExplanationService:
         ]
         scored_pending_tasks.sort(key=lambda item: item["scheduling_score"], reverse=True)
 
+        # Find top scored tasks that might benefit from calendar slots
+        high_score_threshold = 50  # Include strong high-priority tasks even without explicit due dates for MVP calendar suggestions
+        high_scored_tasks = [
+            task_data for task_data in scored_pending_tasks
+            if task_data["scheduling_score"] >= high_score_threshold  # Use >= to include tasks at exactly threshold
+        ]
+
         evidence = {
             "completed_tasks": [{"id": t.id, "title": t.title} for t in completed],
             "late_or_missed_tasks": [
@@ -257,6 +264,8 @@ class PlanExplanationService:
                 for t in pending_tasks
             ],
             "scored_pending_tasks": scored_pending_tasks[:10],
+            "high_scored_pending_tasks": high_scored_tasks,
+            "available_calendar_minutes": available_time_minutes,
         }
         
         return metrics, evidence
@@ -303,7 +312,7 @@ class PlanExplanationService:
             return None
 
     def _generate_deterministic_fallback(
-        self, target_date: str, metrics: dict, user_language: str = "en"
+        self, target_date: str, metrics: dict, evidence: dict, user_language: str = "en"
     ) -> AdaptiveSuggestionsPayload:
         """
         Generate suggestions using deterministic rules.
@@ -423,6 +432,72 @@ class PlanExplanationService:
                 "action_spec": None,
                 "acceptance_required": True,
             })
+
+        # Generate task-to-calendar suggestions for high-scored tasks.
+        # These are scheduled on the next day using a deterministic fallback,
+        # so today's remaining calendar capacity should not block generation.
+        high_scored_tasks = evidence.get("high_scored_pending_tasks", [])
+
+        if high_scored_tasks:
+            # Localized templates
+            if user_language == "ru":
+                change_template = "Зарезервировать время в календаре для задачи '{task_title}'"
+                reason_template = "Задача '{task_title}' имеет высокий приоритет (оценка {score}) и нуждается в гарантированном времени для выполнения"
+                slot_description_template = "Зарезервированное время для задачи '{task_title}'"
+            else:
+                change_template = "Reserve calendar time for task '{task_title}'"
+                reason_template = "Task '{task_title}' has high priority (score {score}) and needs guaranteed time for completion"
+                slot_description_template = "Reserved time for task '{task_title}'"
+            
+            # Generate suggestions for top 3 high-scored tasks with duration
+            next_day = datetime.strptime(target_date, "%Y-%m-%d") + timedelta(days=1)
+            slot_start_hour = 9  # Start suggesting from 9 AM
+            
+            task_count = 0
+            for task_data in high_scored_tasks[:3]:
+                # Use default duration if not provided
+                duration_minutes = task_data.get("estimated_duration_minutes")
+                if duration_minutes is None:
+                    duration_minutes = 60  # Default duration in minutes
+                elif duration_minutes <= 0 or duration_minutes > 240:
+                    continue  # Skip invalid durations
+                
+                # Calculate slot times
+                slot_start = next_day.replace(hour=slot_start_hour, minute=0, second=0, microsecond=0)
+                slot_end = slot_start + timedelta(minutes=duration_minutes)
+                
+                # Move to next available slot for next task
+                slot_start_hour = slot_end.hour + (1 if slot_end.minute > 0 else 0)
+                if slot_start_hour >= 18:  # Don't suggest past 6 PM
+                    break
+                
+                action_spec = {
+                    "action_type": AdaptationActionType.CREATE_CALENDAR_SLOT.value,
+                    "payload": {
+                        "title": task_data["title"],
+                        "description": slot_description_template.format(task_title=task_data["title"]),
+                        "start_time": slot_start.isoformat(),
+                        "end_time": slot_end.isoformat(),
+                        "location": None,
+                        "all_day": False,
+                    }
+                }
+                
+                candidates.append({
+                    "candidate_kind": CandidateKind.TASK_TO_CALENDAR.value,
+                    "target_ref": task_data["id"],
+                    "proposed_change": change_template.format(task_title=task_data["title"]),
+                    "reason_summary": reason_template.format(
+                        task_title=task_data["title"],
+                        score=task_data["scheduling_score"]
+                    ),
+                    "action_spec": action_spec,
+                    "acceptance_required": True,
+                })
+                
+                task_count += 1
+                if task_count >= 3:  # Limit to 3 task-to-calendar suggestions
+                    break
 
         explanation = ExecutionExplanation(
             summary_text=summary,

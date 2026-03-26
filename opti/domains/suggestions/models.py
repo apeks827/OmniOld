@@ -25,6 +25,7 @@ class CandidateKind(str, Enum):
     INCREASE_ENERGY = "increase_energy"
     DELEGATE_TASK = "delegate_task"
     CREATE_MIN_VIABLE_VERSION = "create_min_viable_version"
+    TASK_TO_CALENDAR = "task_to_calendar"
 
 
 class SuggestionStatus(str, Enum):

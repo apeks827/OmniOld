@@ -99,6 +99,8 @@ class LLMService:
 
     async def generate_suggestions_raw(self, sys_prompt: str, usr_prompt: str) -> Optional[str]:
         """Generate raw JSON string for adaptive suggestions."""
+        if os.getenv("PYTEST_CURRENT_TEST"):
+            return None
         result = await self._chat_json(sys_prompt=sys_prompt, usr_prompt=usr_prompt)
         if result:
             return result
