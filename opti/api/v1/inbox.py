@@ -21,7 +21,7 @@ from opti.domains.inbox.schemas import (
 from opti.domains.inbox.service import InboxService
 from opti.domains.tasks.repository import TaskRepository
 from opti.api.deps import get_inbox_service, get_task_repository
-from opti.core.errors import ValidationError
+from opti.core.errors import AppError, ValidationError
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
 logger = logging.getLogger(__name__)
@@ -189,6 +189,31 @@ async def bulk_enrich_inbox_items(
         )
 
 
+@router.post(
+    "/bulk/force-enrich",
+    response_model=BulkEnrichResponse,
+    summary="Force re-enrich multiple inbox items",
+    description="Bypasses the normal status gate and re-runs LLM extraction for multiple inbox items.",
+)
+async def force_bulk_enrich_inbox_items(
+    request: BulkEnrichRequest,
+    inbox_service: InboxService = Depends(get_inbox_service),
+) -> BulkEnrichResponse:
+    """Force re-enrich multiple inbox items."""
+    try:
+        return await inbox_service.force_bulk_enrich(request.item_ids)
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Force bulk enrich failed: {str(e)}",
+        )
+
+
 @router.get(
     "/{item_id}",
     response_model=InboxItemResponse,
@@ -230,10 +255,39 @@ async def enrich_inbox_item(
             id=item.id,
             status=item.status.value,
         )
+    except AppError:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred while enriching the inbox item.",
+        )
+
+
+@router.post(
+    "/{item_id}/force-enrich",
+    response_model=InboxCaptureResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Force re-enrich an inbox item",
+    description="Bypasses the normal status gate and re-runs LLM extraction for an existing inbox item.",
+)
+async def force_enrich_inbox_item(
+    item_id: str,
+    inbox_service: InboxService = Depends(get_inbox_service),
+):
+    """Force re-enrich an existing inbox item with structured data."""
+    try:
+        item = await inbox_service.force_enrich_item(item_id)
+        return InboxCaptureResponse(
+            id=item.id,
+            status=item.status.value,
+        )
+    except AppError:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An unexpected error occurred while force re-enriching the inbox item.",
         )
 
 
@@ -269,6 +323,8 @@ async def materialize_inbox_item(
             priority=request.priority,
             due_date=request.due_date,
             estimated_duration_minutes=request.estimated_duration_minutes,
+            tags=request.tags,
+            provided_fields=set(request.model_fields_set),
             is_auto_materialization=False,
         )
 

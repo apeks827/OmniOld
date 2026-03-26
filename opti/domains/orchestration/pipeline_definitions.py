@@ -8,6 +8,8 @@ DAILY_PIPELINE_STEPS = [
     StepDefinition(name="daily_explanation", depends_on=["inbox_batch", "task_scoring"]),
     StepDefinition(name="adaptive_suggestions", depends_on=["daily_explanation"]),
     StepDefinition(name="daily_review_materialization", depends_on=["inbox_batch", "task_scoring", "daily_explanation"]),
+    StepDefinition(name="morning_brief_build", depends_on=["daily_review_materialization", "adaptive_suggestions"]),
+    StepDefinition(name="notification_delivery", depends_on=["morning_brief_build"]),
 ]
 
 DAILY_PIPELINE = PipelineDefinition(

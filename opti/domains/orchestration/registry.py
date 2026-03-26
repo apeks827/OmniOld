@@ -199,10 +199,17 @@ async def adaptive_suggestions_step_factory(connection: aiosqlite.Connection) ->
 
 
 async def build_default_registry(connection: aiosqlite.Connection) -> StepRegistry:
+    from opti.domains.notifications.orchestration_steps import (
+        morning_brief_build_step_factory,
+        notification_delivery_step_factory,
+    )
+    
     registry = StepRegistry()
     registry.register("inbox_batch", await inbox_batch_step_factory(connection))
     registry.register("daily_explanation", await daily_explanation_step_factory(connection))
     registry.register("task_scoring", await task_scoring_step_factory(connection))
     registry.register("adaptive_suggestions", await adaptive_suggestions_step_factory(connection))
     registry.register("daily_review_materialization", await daily_review_materialization_step_factory(connection))
+    registry.register("morning_brief_build", await morning_brief_build_step_factory(connection))
+    registry.register("notification_delivery", await notification_delivery_step_factory(connection))
     return registry

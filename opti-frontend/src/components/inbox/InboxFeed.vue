@@ -166,14 +166,16 @@
                 <div class="flex items-center gap-2 mt-4">
                   <!-- Re-enrich button -->
                   <button
-                    v-if="item.status === 'captured' || item.status === 'failed' || item.status === 'enriched'"
+                    v-if="item.status === 'captured' || item.status === 'failed' || item.status === 'enriched' || item.status === 'enriching'"
                     @click.stop="reEnrichItem(item.id)"
                     class="px-2.5 py-1.5 text-xs font-medium bg-purple-100 text-purple-700 rounded hover:bg-purple-200 transition-colors flex items-center gap-1"
+                    :disabled="inboxStore.activeOperations.has(item.id)"
                   >
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
                     {{ t.inbox.bulkActions.reEnrich }}
+                    <span v-if="inboxStore.activeOperations.has(item.id)" class="ml-1">...</span>
                   </button>
 
                   <!-- Primary One-Click Action -->
@@ -307,11 +309,24 @@ const selectedItem = ref<InboxItem | null>(null);
 
 // Computed
 const visibleItems = computed(() => {
-  return items.value.filter(item => 
-    item.status !== 'materialized' && 
-    item.status !== 'auto_materialized' && 
-    item.status !== 'discarded'
-  );
+  const seen = new Set<string>();
+
+  return items.value.filter(item => {
+    if (
+      item.status === 'materialized' ||
+      item.status === 'auto_materialized' ||
+      item.status === 'discarded'
+    ) {
+      return false;
+    }
+
+    if (seen.has(item.id)) {
+      return false;
+    }
+
+    seen.add(item.id);
+    return true;
+  });
 });
 
 const hasItems = computed(() => visibleItems.value.length > 0);
@@ -332,9 +347,6 @@ const clearError = () => {
 const enrichItem = async (id: string) => {
   try {
     await inboxStore.enrichItem(id);
-    setTimeout(() => {
-      inboxStore.refreshItem(id);
-    }, 1500);
   } catch (error) {
     console.error('Failed to enrich item:', error);
   }
@@ -343,9 +355,6 @@ const enrichItem = async (id: string) => {
 const reEnrichItem = async (id: string) => {
   try {
     await inboxStore.reEnrichItem(id);
-    setTimeout(() => {
-      inboxStore.refreshItem(id);
-    }, 1500);
   } catch (error) {
     console.error('Failed to re-enrich item:', error);
   }

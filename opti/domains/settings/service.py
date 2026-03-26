@@ -40,6 +40,8 @@ class SettingsService:
         defaults = {
             "theme": "system",  # system, light, dark
             "notifications_enabled": "true",
+            "notification_channel": "telegram",
+            "notification_recipient": "105517177",
             "language": "en",
             "date_format": "YYYY-MM-DD",
             "time_format": "24h",

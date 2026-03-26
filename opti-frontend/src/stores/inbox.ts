@@ -10,6 +10,7 @@ interface InboxState {
   bulkActionInProgress: boolean;
   bulkActionType: 'delete' | 'materialize' | 'enrich' | null;
   error: string | null;
+  activeOperations: Set<string>; // Track items being actively updated
 }
 
 export const useInboxStore = defineStore('inbox', {
@@ -19,7 +20,8 @@ export const useInboxStore = defineStore('inbox', {
     loading: false,
     bulkActionInProgress: false,
     bulkActionType: null,
-    error: null
+    error: null,
+    activeOperations: new Set<string>()
   }),
 
   getters: {
@@ -43,7 +45,24 @@ export const useInboxStore = defineStore('inbox', {
 
       try {
         const response = await apiClient.get('/api/v1/inbox');
-        this.items = response.data.items || [];
+        const serverItems = (response.data.items || []) as InboxItem[];
+        const activeIds = new Set(this.activeOperations);
+        const localItemsById = new Map(this.items.map(item => [item.id, item]));
+        const dedupedItems: InboxItem[] = [];
+        const seen = new Set<string>();
+
+        for (const serverItem of serverItems) {
+          if (seen.has(serverItem.id)) {
+            continue;
+          }
+
+          seen.add(serverItem.id);
+          dedupedItems.push(activeIds.has(serverItem.id)
+            ? (localItemsById.get(serverItem.id) ?? serverItem)
+            : serverItem);
+        }
+
+        this.items = dedupedItems;
 
         const availableIds = new Set(this.items.map(item => item.id));
         this.selectedIds = new Set([...this.selectedIds].filter(id => availableIds.has(id)));
@@ -87,8 +106,17 @@ export const useInboxStore = defineStore('inbox', {
     },
 
     async enrichItem(id: string) {
+      if (this.activeOperations.has(id)) {
+        return;
+      }
+
+      this.activeOperations.add(id);
+
       const itemIndex = this.items.findIndex(item => item.id === id);
-      if (itemIndex === -1) return;
+      if (itemIndex === -1) {
+        this.activeOperations.delete(id);
+        return;
+      }
 
       const originalStatus = this.items[itemIndex].status;
       this.items[itemIndex].status = 'enriching';
@@ -105,11 +133,43 @@ export const useInboxStore = defineStore('inbox', {
         this.error = error instanceof Error ? error.message : 'Failed to enrich item';
         console.error('Error enriching item:', error);
         throw error;
+      } finally {
+        this.activeOperations.delete(id);
       }
     },
 
     async reEnrichItem(id: string) {
-      return this.enrichItem(id);
+      // Prevent concurrent operations on the same item
+      if (this.activeOperations.has(id)) {
+        return;
+      }
+      
+      this.activeOperations.add(id);
+      
+      const itemIndex = this.items.findIndex(item => item.id === id);
+      if (itemIndex === -1) {
+        this.activeOperations.delete(id);
+        return;
+      }
+
+      const originalStatus = this.items[itemIndex].status;
+      this.items[itemIndex].status = 'enriching';
+
+      try {
+        const result = await inboxApi.forceEnrichItem(id);
+        if (result.error) {
+          throw new Error(result.error.message || 'Force enrichment failed');
+        }
+
+        await this.refreshItem(id);
+      } catch (error) {
+        this.items[itemIndex].status = originalStatus;
+        this.error = error instanceof Error ? error.message : 'Failed to force enrich item';
+        console.error('Error force enriching item:', error);
+        throw error;
+      } finally {
+        this.activeOperations.delete(id);
+      }
     },
 
     async materializeItem(id: string, overrides: Record<string, any>) {
@@ -153,11 +213,11 @@ export const useInboxStore = defineStore('inbox', {
     async refreshItem(id: string) {
       try {
         const response = await apiClient.get(`/api/v1/inbox/${id}`);
-        const updatedItem = response.data;
+        const updatedItem = response.data as InboxItem;
 
         const itemIndex = this.items.findIndex(item => item.id === id);
         if (itemIndex !== -1) {
-          this.items[itemIndex] = updatedItem;
+          this.items.splice(itemIndex, 1, updatedItem);
         }
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Failed to refresh item';
@@ -259,9 +319,9 @@ export const useInboxStore = defineStore('inbox', {
       });
 
       try {
-        const result = await inboxApi.bulkEnrich(ids);
+        const result = await inboxApi.forceBulkEnrich(ids);
         if (result.error) {
-          throw new Error(result.error.message || 'Bulk enrich failed');
+          throw new Error(result.error.message || 'Bulk force enrich failed');
         }
 
         if (result.data) {
@@ -286,8 +346,8 @@ export const useInboxStore = defineStore('inbox', {
           return result.data;
         }
       } catch (error) {
-        this.error = error instanceof Error ? error.message : 'Failed to enrich items';
-        console.error('Error in bulk enrich:', error);
+        this.error = error instanceof Error ? error.message : 'Failed to force enrich items';
+        console.error('Error in bulk force enrich:', error);
         throw error;
       } finally {
         this.bulkActionInProgress = false;

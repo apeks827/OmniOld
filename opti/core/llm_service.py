@@ -66,7 +66,8 @@ class LLMService:
         lang = self._detect_language(text, language)
 
         try:
-            llm_payload = await self._extract_via_llm(text, lang)
+            llm_result = await self._extract_via_llm_with_status(text, lang)
+            llm_payload = llm_result["task"]
             task_draft = llm_payload or self._extract_task_structure(text, lang)
 
             confidence = self._calculate_confidence(text, task_draft, lang)
@@ -81,15 +82,18 @@ class LLMService:
                     "timestamp": datetime.now().isoformat(),
                     "input_length": len(text),
                     "source": "llm" if llm_payload else "fallback",
+                    "llm_attempted": llm_result["attempted"],
+                    "llm_status": llm_result["status"],
                 },
             }
 
             logger.info(
-                "LLM extraction complete [%s]: confidence=%.2f, can_auto=%s, source=%s",
+                "LLM extraction complete [%s]: confidence=%.2f, can_auto=%s, source=%s, llm_status=%s",
                 lang,
                 confidence["score"],
                 confidence["can_auto_materialize"],
                 enriched["metadata"]["source"],
+                llm_result["status"],
             )
             return enriched
 
@@ -138,6 +142,37 @@ class LLMService:
             return None
 
         return normalized
+
+    async def _extract_via_llm_with_status(self, text: str, lang: str) -> Dict[str, Any]:
+        """Call configured LLM endpoint and preserve whether LLM was actually contacted."""
+        if os.getenv("PYTEST_CURRENT_TEST"):
+            return {"task": None, "attempted": False, "status": "pytest_disabled"}
+        if not self._settings.llm_enabled or not self._settings.llm_base_url:
+            return {"task": None, "attempted": False, "status": "disabled"}
+
+        sys_prompt = self._prompts[lang]
+        usr_prompt = self._user_prompt_templates[lang].format(user_text=text)
+        response_text = await self._chat_json(sys_prompt=sys_prompt, usr_prompt=usr_prompt)
+        if not response_text:
+            return {"task": None, "attempted": True, "status": "no_response"}
+
+        try:
+            payload = json.loads(response_text)
+        except json.JSONDecodeError as e:
+            logger.warning("LLM task extraction returned invalid JSON: %s", e)
+            return {"task": None, "attempted": True, "status": "invalid_json"}
+
+        task = payload.get("task") if isinstance(payload, dict) and "task" in payload else payload
+        if not isinstance(task, dict):
+            logger.warning("LLM task extraction returned unexpected payload shape")
+            return {"task": None, "attempted": True, "status": "invalid_shape"}
+
+        normalized = self._normalize_task_draft(task)
+        if not self._is_usable_llm_task_draft(normalized, text):
+            logger.warning("LLM task extraction returned weak draft, using deterministic fallback")
+            return {"task": None, "attempted": True, "status": "weak_draft"}
+
+        return {"task": normalized, "attempted": True, "status": "ok"}
 
     async def _chat_json(self, sys_prompt: str, usr_prompt: str) -> Optional[str]:
         """Call OpenAI-compatible chat completions endpoint and return text content."""
