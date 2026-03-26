@@ -143,6 +143,32 @@ class TaskResponse(TaskBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ScoredTaskItem(BaseModel):
+    """Schema for a task with scheduling score."""
+    task: TaskResponse = Field(
+        ...,
+        description="Task details"
+    )
+    scheduling_score: int = Field(
+        ...,
+        ge=0,
+        le=100,
+        description="Scheduling priority score (0-100, higher = schedule sooner)"
+    )
+
+
+class ScoredTaskListResponse(BaseModel):
+    """Schema for list of scored tasks response."""
+    tasks: list[ScoredTaskItem] = Field(
+        ...,
+        description="List of tasks with scheduling scores, sorted by score descending"
+    )
+    total: int = Field(
+        ...,
+        description="Total number of scored tasks returned"
+    )
+
+
 class TaskListResponse(BaseModel):
     """Schema for list of tasks response."""
     tasks: list[TaskResponse] = Field(
@@ -190,4 +216,6 @@ __all__ = [
     "TaskStatusUpdate",
     "TaskResponse",
     "TaskListResponse",
+    "ScoredTaskItem",
+    "ScoredTaskListResponse",
 ]

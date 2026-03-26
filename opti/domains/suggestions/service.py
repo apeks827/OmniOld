@@ -22,6 +22,7 @@ from opti.domains.suggestions.repository import SuggestionsRepository
 from opti.domains.tasks.repository import TaskRepository
 from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.tasks.models import TaskStatus
+from opti.domains.tasks.scoring import calculate_scheduling_score
 from opti.core.llm_service import LLMService
 
 
@@ -226,6 +227,19 @@ class PlanExplanationService:
             "tasks_without_duration": tasks_without_duration,
         }
         
+        scored_pending_tasks = [
+            {
+                "id": t.id,
+                "title": t.title,
+                "priority": t.priority.value,
+                "due_date": t.due_date.isoformat() if t.due_date else None,
+                "estimated_duration_minutes": t.estimated_duration_minutes,
+                "scheduling_score": calculate_scheduling_score(t, now),
+            }
+            for t in pending_tasks
+        ]
+        scored_pending_tasks.sort(key=lambda item: item["scheduling_score"], reverse=True)
+
         evidence = {
             "completed_tasks": [{"id": t.id, "title": t.title} for t in completed],
             "late_or_missed_tasks": [
@@ -242,6 +256,7 @@ class PlanExplanationService:
                 }
                 for t in pending_tasks
             ],
+            "scored_pending_tasks": scored_pending_tasks[:10],
         }
         
         return metrics, evidence

@@ -1,7 +1,7 @@
 """Task service (business rules only)."""
 
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Tuple
 
 from opti.domains.tasks.models import Task, TaskStatus, TaskPriority
 from opti.domains.tasks.repository import TaskRepository
@@ -122,3 +122,49 @@ class TaskService:
     async def delete_task(self, task_id: str) -> None:
         """Delete task by ID."""
         await self.repository.delete_task(task_id)
+
+    async def get_pending_tasks_scored(
+        self,
+        limit: int = 100,
+        now: Optional[datetime] = None
+    ) -> List[Tuple[Task, int]]:
+        """
+        Get pending tasks with scheduling scores, sorted by score descending.
+
+        Important:
+        - Fetches the full pending set first, then scores and sorts in memory.
+        - This avoids bias from repository default ordering (`created_at DESC`) before scoring.
+        - For current personal-scale usage, scoring the full pending set is acceptable.
+        
+        Args:
+            limit: Maximum number of tasks to return after scoring
+            now: Current time for scoring (defaults to datetime.now())
+        
+        Returns:
+            List of (task, score) tuples, highest score first
+        """
+        from opti.domains.tasks.scoring import calculate_scheduling_score
+
+        total_pending = await self.repository.count_tasks(TaskStatus.PENDING)
+        tasks = await self.repository.list_tasks(
+            status=TaskStatus.PENDING,
+            limit=max(limit, total_pending),
+        )
+
+        scored = [
+            (task, calculate_scheduling_score(task, now))
+            for task in tasks
+        ]
+
+        # Sort by score descending, then by due date presence and creation time for stable ordering.
+        scored.sort(
+            key=lambda item: (
+                item[1],
+                item[0].due_date is not None,
+                item[0].due_date or datetime.max,
+                item[0].created_at,
+            ),
+            reverse=True,
+        )
+
+        return scored[:limit]

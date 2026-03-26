@@ -6,7 +6,15 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from opti.api.deps import get_task_service
 from opti.domains.tasks.models import Task, TaskStatus, TaskPriority
-from opti.domains.tasks.schemas import TaskCreate, TaskListResponse, TaskResponse, TaskUpdate, TaskStatusUpdate
+from opti.domains.tasks.schemas import (
+    TaskCreate,
+    TaskListResponse,
+    TaskResponse,
+    TaskUpdate,
+    TaskStatusUpdate,
+    ScoredTaskItem,
+    ScoredTaskListResponse,
+)
 from opti.domains.tasks.service import TaskService
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -83,6 +91,34 @@ async def create_task(
         estimated_duration_minutes=payload.estimated_duration_minutes,
     )
     return _to_task_response(task)
+
+
+@router.get(
+    "/scored",
+    response_model=ScoredTaskListResponse,
+    summary="List scored pending tasks",
+    description="Retrieve pending tasks with computed scheduling scores, sorted by score descending.",
+    responses={
+        200: {"description": "Successful scored task list response"},
+        422: {"description": "Invalid query parameters"}
+    }
+)
+async def list_scored_tasks(
+    limit: int = Query(default=100, ge=1, le=1000, description="Maximum number of pending tasks to score"),
+    service: TaskService = Depends(get_task_service),
+) -> ScoredTaskListResponse:
+    """Get pending tasks with scheduling scores."""
+    scored = await service.get_pending_tasks_scored(limit=limit)
+    return ScoredTaskListResponse(
+        tasks=[
+            ScoredTaskItem(
+                task=_to_task_response(task),
+                scheduling_score=score,
+            )
+            for task, score in scored
+        ],
+        total=len(scored),
+    )
 
 
 @router.get(
