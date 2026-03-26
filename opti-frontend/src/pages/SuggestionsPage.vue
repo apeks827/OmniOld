@@ -75,9 +75,31 @@
       <div v-else class="space-y-6">
         <!-- Explanation Section -->
         <div class="bg-white rounded-lg shadow-sm border p-6">
-          <h2 class="text-lg font-semibold text-gray-900 mb-4">{{ t.suggestions.explanation }}</h2>
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-4">
+            <div>
+              <h2 class="text-lg font-semibold text-gray-900">{{ t.suggestions.explanation }}</h2>
+              <p class="text-sm text-gray-500 mt-1">
+                {{ explanationMetaText }}
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <span
+                v-if="suggestionsLastGeneratedAtText"
+                class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700"
+              >
+                {{ suggestionsLastGeneratedAtText }}
+              </span>
+              <span
+                v-if="dailyReview.orchestration_run_id"
+                class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700"
+              >
+                Orchestration-linked
+              </span>
+            </div>
+          </div>
+
           <p class="text-gray-700 mb-4">{{ dailyReview.summary_text }}</p>
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap gap-2 mb-3">
             <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">
               {{ t.suggestions.bottlenecks[dailyReview.primary_bottleneck] }}
             </span>
@@ -89,6 +111,9 @@
               {{ t.suggestions.bottlenecks[factor] }}
             </span>
           </div>
+          <p class="text-sm text-gray-600">
+            {{ whySuggestionsExistText }}
+          </p>
         </div>
 
         <!-- Adaptation Candidates -->
@@ -146,6 +171,52 @@ const pendingAdaptationCandidates = computed(() => suggestionsStore.pendingAdapt
 const pendingTaskCandidates = computed(() => suggestionsStore.pendingTaskCandidates)
 const loading = computed(() => suggestionsStore.loading)
 const error = computed(() => suggestionsStore.error)
+
+const suggestionsLastGeneratedAtText = computed(() => {
+  if (!dailyReview.value?.last_suggestions_generated_at) return null
+
+  const generated = new Date(dailyReview.value.last_suggestions_generated_at)
+  const now = new Date()
+  const diffMs = now.getTime() - generated.getTime()
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
+  const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
+
+  if (currentLanguage.value === 'ru') {
+    if (diffHours < 1) {
+      return diffMinutes < 5 ? 'Только что сгенерировано' : `Сгенерировано ${diffMinutes} мин назад`
+    }
+    if (diffHours < 24) {
+      return `Сгенерировано ${diffHours} ч назад`
+    }
+    return `Сгенерировано ${generated.toLocaleDateString('ru-RU')}`
+  }
+
+  if (diffHours < 1) {
+    return diffMinutes < 5 ? 'Just generated' : `Generated ${diffMinutes} min ago`
+  }
+  if (diffHours < 24) {
+    return `Generated ${diffHours}h ago`
+  }
+  return `Generated ${generated.toLocaleDateString('en-US')}`
+})
+
+const explanationMetaText = computed(() => {
+  if (currentLanguage.value === 'ru') {
+    return 'Анализ выполнения и выявленные узкие места'
+  }
+  return 'Execution analysis and identified bottlenecks'
+})
+
+const whySuggestionsExistText = computed(() => {
+  if (!dailyReview.value) return ''
+  
+  const bottleneck = t.value.suggestions.bottlenecks[dailyReview.value.primary_bottleneck]
+  
+  if (currentLanguage.value === 'ru') {
+    return `Эти рекомендации основаны на выявленном узком месте: ${bottleneck}`
+  }
+  return `These suggestions are based on the identified bottleneck: ${bottleneck}`
+})
 
 async function handleRefresh() {
   await suggestionsStore.fetchDailyReview(selectedDate.value)

@@ -1,11 +1,43 @@
 """Suggestion domain service for Phase 7 Adaptive Suggestions."""
 
+import asyncio
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 import json
 import uuid
+import logging
+import time
+
+logger = logging.getLogger(__name__)
 
 from pydantic import BaseModel, Field, ValidationError as PydanticValidationError
+
+# In-memory lock for same-date generation coordination
+# This is a simple monolith-appropriate solution for preventing concurrent
+# generation races on the same date. For distributed deployments, this would
+# need to be replaced with a database-level advisory lock or Redis-based lock.
+_generation_locks: Dict[str, asyncio.Lock] = {}
+_generation_locks_lock = asyncio.Lock()
+
+
+@asynccontextmanager
+async def _acquire_generation_lock(date: str):
+    """
+    Acquire a lock for generating suggestions for a specific date.
+    
+    This prevents concurrent generation requests for the same date from racing
+    through delete -> regenerate -> persist, which could create duplicate or
+    corrupted pending candidates.
+    
+    This is a bounded, request-level coordination mechanism appropriate for
+    SQLite/monolith deployments. It does not require distributed infrastructure.
+    """
+    async with _generation_locks_lock:
+        lock = _generation_locks.setdefault(date, asyncio.Lock())
+
+    async with lock:
+        yield
 
 from opti.domains.suggestions.models import (
     DailyReview,
@@ -129,7 +161,7 @@ class PlanExplanationService:
         self.llm_service = llm_service or LLMService()
 
     async def generate_for_review(
-        self, target_date: str, user_language: str = "en"
+        self, target_date: str, user_language: str = "en", orchestration_run_id: Optional[str] = None
     ) -> AdaptiveSuggestionsPayload:
         """
         Main entry point for generating daily review suggestions.
@@ -137,28 +169,40 @@ class PlanExplanationService:
         Args:
             target_date: Date in YYYY-MM-DD format
             user_language: "en" or "ru"
+            orchestration_run_id: Optional orchestration run ID to associate with this generation
             
         Returns:
             AdaptiveSuggestionsPayload with explanation and candidates
         """
-        review_id = f"review_{target_date.replace('-', '_')}"
-        
-        # 1. Collect Metrics
-        metrics, evidence = await self._collect_evidence(target_date)
-        
-        # 2. Try LLM
-        payload = await self._try_llm_generation(
-            review_id, target_date, user_language, metrics, evidence
-        )
-        
-        # 3. Fallback to deterministic if LLM failed
-        if not payload:
-            payload = self._generate_deterministic_fallback(target_date, metrics, evidence, user_language)
+        async with _acquire_generation_lock(target_date):
+            t_start = time.perf_counter()
+            review_id = f"review_{target_date.replace('-', '_')}"
             
-        # 4. Save results to Repository
-        await self._persist_suggestions(review_id, target_date, payload)
-        
-        return payload
+            # 1. Collect Metrics
+            t0 = time.perf_counter()
+            metrics, evidence = await self._collect_evidence(target_date)
+            logger.info(f"Collected evidence in {time.perf_counter()-t0:.3f}s")
+            
+            # 2. Try LLM
+            t1 = time.perf_counter()
+            payload = await self._try_llm_generation(
+                review_id, target_date, user_language, metrics, evidence
+            )
+            logger.info(f"LLM generation attempt took {time.perf_counter()-t1:.3f}s, result={'success' if payload else 'fallback'}")
+            
+            # 3. Fallback to deterministic if LLM failed
+            if not payload:
+                t2 = time.perf_counter()
+                payload = self._generate_deterministic_fallback(target_date, metrics, evidence, user_language)
+                logger.info(f"Deterministic fallback took {time.perf_counter()-t2:.3f}s")
+                
+            # 4. Save results to Repository atomically
+            t3 = time.perf_counter()
+            await self._persist_suggestions(review_id, target_date, payload, orchestration_run_id)
+            logger.info(f"Persisted suggestions in {time.perf_counter()-t3:.3f}s")
+            
+            logger.info(f"Total generation time: {time.perf_counter()-t_start:.3f}s")
+            return payload
 
     async def _collect_evidence(
         self, target_date: str
@@ -294,9 +338,8 @@ class PlanExplanationService:
             )
             
             # Call LLMService for structured generation
-            # Note: We use the existing extract_task_draft_with_confidence pattern 
-            # or a direct call if LLMService supports it.
-            # For Phase 7 Stage 1, we use the completion simulation with proper prompts.
+            # Allow LLM to complete naturally - the UI will show in-progress state
+            # Only fall back to deterministic if LLM explicitly fails or returns invalid output
             
             response_text = await self.llm_service.generate_suggestions_raw(sys_prompt, usr_prompt)
             if not response_text:
@@ -304,7 +347,6 @@ class PlanExplanationService:
                 
             payload_data = json.loads(response_text)
             return AdaptiveSuggestionsPayload.model_validate(payload_data)
-            
         except (PydanticValidationError, json.JSONDecodeError, Exception) as e:
             # LLM failed or returned invalid JSON
             import logging
@@ -513,49 +555,74 @@ class PlanExplanationService:
         )
 
     async def _persist_suggestions(
-        self, review_id: str, target_date: str, payload: AdaptiveSuggestionsPayload
+        self, review_id: str, target_date: str, payload: AdaptiveSuggestionsPayload, orchestration_run_id: Optional[str] = None
     ):
-        """Persist DailyReview, AdaptationCandidates, and TaskCandidates."""
-        # 1. Create DailyReview
-        review = DailyReview(
-            id=review_id,
-            date=target_date,
-            summary_text=payload.execution_explanation.summary_text,
-            primary_bottleneck=payload.execution_explanation.primary_bottleneck,
-            contributing_factors=payload.execution_explanation.contributing_factors,
-            evidence_refs=payload.execution_explanation.evidence_refs,
-        )
+        """Persist DailyReview, AdaptationCandidates, and TaskCandidates atomically."""
+        # Begin transaction - we'll use the repository connection directly
+        conn = self.suggestions_repo.connection
         
-        # Check if review already exists
-        existing = await self.suggestions_repo.get_daily_review_by_date(target_date)
-        if not existing:
-            await self.suggestions_repo.create_daily_review(review)
+        try:
+            # Begin transaction
+            await conn.execute("BEGIN")
             
-        # 2. Create AdaptationCandidates
-        for c in payload.adaptation_candidates:
-            action_spec = None
-            if c.get("action_spec"):
-                action_spec = AdaptationActionSpec.model_validate(c["action_spec"])
-            
-            ac = AdaptationCandidate(
-                id=str(uuid.uuid4()),
-                review_id=review_id,
-                candidate_kind=CandidateKind(c["candidate_kind"]),
-                target_ref=c.get("target_ref"),
-                proposed_change=c["proposed_change"],
-                reason_summary=c["reason_summary"],
-                action_spec=action_spec,
+            # 1. Create or update DailyReview
+            review = DailyReview(
+                id=review_id,
+                date=target_date,
+                summary_text=payload.execution_explanation.summary_text,
+                primary_bottleneck=payload.execution_explanation.primary_bottleneck,
+                contributing_factors=payload.execution_explanation.contributing_factors,
+                evidence_refs=payload.execution_explanation.evidence_refs,
+                last_suggestions_generated_at=datetime.now(),
+                orchestration_run_id=orchestration_run_id,
             )
-            await self.suggestions_repo.create_adaptation_candidate(ac)
             
-        # 3. Create TaskCandidates
-        for tc in payload.task_candidates:
-            tk = TaskCandidate(
-                id=str(uuid.uuid4()),
-                review_id=review_id,
-                text=tc["text"],
-                priority=TaskPriority(tc["priority"]),
-                reason_summary=tc["reason_summary"],
-                estimated_duration_minutes=tc.get("estimated_duration_minutes"),
-            )
-            await self.suggestions_repo.create_task_candidate(tk)
+            # Check if review already exists
+            existing = await self.suggestions_repo.get_daily_review_by_date(target_date)
+            if existing:
+                # Update existing review with new generation timestamp
+                review.id = existing.id
+                review.created_at = existing.created_at
+                await self.suggestions_repo.update_daily_review(review, commit=False)
+                
+                # Clear old pending candidates before adding new ones
+                await self.suggestions_repo.delete_pending_candidates_for_review(existing.id, commit=False)
+            else:
+                await self.suggestions_repo.create_daily_review(review, commit=False)
+                
+            # 2. Create AdaptationCandidates
+            for c in payload.adaptation_candidates:
+                action_spec = None
+                if c.get("action_spec"):
+                    action_spec = AdaptationActionSpec.model_validate(c["action_spec"])
+                
+                ac = AdaptationCandidate(
+                    id=str(uuid.uuid4()),
+                    review_id=review.id,
+                    candidate_kind=CandidateKind(c["candidate_kind"]),
+                    target_ref=c.get("target_ref"),
+                    proposed_change=c["proposed_change"],
+                    reason_summary=c["reason_summary"],
+                    action_spec=action_spec,
+                )
+                await self.suggestions_repo.create_adaptation_candidate(ac, commit=False)
+                
+            # 3. Create TaskCandidates
+            for tc in payload.task_candidates:
+                tk = TaskCandidate(
+                    id=str(uuid.uuid4()),
+                    review_id=review.id,
+                    text=tc["text"],
+                    priority=TaskPriority(tc["priority"]),
+                    reason_summary=tc["reason_summary"],
+                    estimated_duration_minutes=tc.get("estimated_duration_minutes"),
+                )
+                await self.suggestions_repo.create_task_candidate(tk, commit=False)
+            
+            # Commit transaction
+            await conn.commit()
+            
+        except Exception:
+            # Rollback on any exception
+            await conn.rollback()
+            raise

@@ -233,7 +233,8 @@ export const ru = {
       schedule_buffer: "Добавить буфер",
       increase_energy: "Повысить энергию",
       delegate_task: "Делегировать задачу",
-      create_min_viable_version: "Создать минимальную версию"
+      create_min_viable_version: "Создать минимальную версию",
+      task_to_calendar: "Зарезервировать время в календаре"
     },
     priority: {
       low: "Низкий",

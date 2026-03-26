@@ -19,6 +19,33 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
   const reviewMissing = ref(false)
   const currentDate = ref<string>(new Date().toISOString().split('T')[0])
 
+  const suggestionState = computed<'missing' | 'stale' | 'empty' | 'processed' | 'pending'>(() => {
+    if (reviewMissing.value || !dailyReview.value) return 'missing'
+
+    const pendingCount = pendingAdaptationCandidates.value.length + pendingTaskCandidates.value.length
+    if (pendingCount > 0) return 'pending'
+
+    const totalCount = adaptationCandidates.value.length + taskCandidates.value.length
+    if (totalCount === 0) return 'empty'
+
+    const generatedAt = dailyReview.value.last_suggestions_generated_at
+    if (!generatedAt) return 'stale'
+
+    const generated = new Date(generatedAt)
+    const hoursSince = (Date.now() - generated.getTime()) / (1000 * 60 * 60)
+    if (hoursSince > 24) return 'stale'
+
+    return 'processed'
+  })
+
+  const suggestionsLastGeneratedAt = computed(() => dailyReview.value?.last_suggestions_generated_at ?? null)
+
+  const hasProcessedSuggestions = computed(() => {
+    const totalCount = adaptationCandidates.value.length + taskCandidates.value.length
+    const pendingCount = pendingAdaptationCandidates.value.length + pendingTaskCandidates.value.length
+    return totalCount > 0 && pendingCount === 0
+  })
+
   const pendingAdaptationCandidates = computed(() =>
     adaptationCandidates.value.filter((candidate) => candidate.status === 'pending')
   )
@@ -202,6 +229,9 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     error,
     reviewMissing,
     currentDate,
+    suggestionState,
+    suggestionsLastGeneratedAt,
+    hasProcessedSuggestions,
     pendingAdaptationCandidates,
     pendingTaskCandidates,
     acceptedAdaptationCandidates,

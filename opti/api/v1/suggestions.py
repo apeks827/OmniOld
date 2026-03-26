@@ -600,7 +600,9 @@ async def get_daily_review(
                 "primary_bottleneck": review.primary_bottleneck.value,
                 "contributing_factors": [f.value for f in review.contributing_factors],
                 "evidence_refs": review.evidence_refs,
-                "created_at": review.created_at.isoformat()
+                "created_at": review.created_at.isoformat(),
+                "last_suggestions_generated_at": review.last_suggestions_generated_at.isoformat() if review.last_suggestions_generated_at else None,
+                "orchestration_run_id": review.orchestration_run_id
             },
             "adaptation_candidates": [
                 {

@@ -61,6 +61,8 @@ class DailyReview(BaseModel):
     contributing_factors: List[BottleneckType] = Field(default_factory=list)
     evidence_refs: List[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=datetime.now)
+    last_suggestions_generated_at: Optional[datetime] = None
+    orchestration_run_id: Optional[str] = None
 
 
 class AdaptationActionSpec(BaseModel):

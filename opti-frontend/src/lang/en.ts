@@ -235,7 +235,8 @@ export const en: Translations = {
       schedule_buffer: 'Schedule Buffer',
       increase_energy: 'Increase Energy',
       delegate_task: 'Delegate Task',
-      create_min_viable_version: 'Create Minimal Version'
+      create_min_viable_version: 'Create Minimal Version',
+      task_to_calendar: 'Reserve Calendar Time'
     },
     priority: {
       low: 'Low',

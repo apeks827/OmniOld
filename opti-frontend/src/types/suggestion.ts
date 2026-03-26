@@ -17,7 +17,8 @@ export type CandidateKind =
   | 'schedule_buffer'
   | 'increase_energy'
   | 'delegate_task'
-  | 'create_min_viable_version';
+  | 'create_min_viable_version'
+  | 'task_to_calendar';
 
 export type SuggestionStatus = 'pending' | 'accepted' | 'dismissed';
 
@@ -85,6 +86,8 @@ export interface DailyReview {
   contributing_factors: BottleneckType[];
   evidence_refs: string[];
   created_at: string;
+  last_suggestions_generated_at: string | null;
+  orchestration_run_id: string | null;
 }
 
 export interface DailyReviewResponse {

@@ -36,6 +36,12 @@
           >
             {{ t.suggestions.cannotAccept }}
           </div>
+          <div
+            v-if="candidate.acceptance?.reason_text"
+            class="text-xs text-gray-500 mt-1 text-right"
+          >
+            {{ candidate.acceptance.reason_text[currentLanguage] || candidate.acceptance.reason_text.en }}
+          </div>
         </div>
         <button
           v-if="candidate.status === 'pending' && candidate.can_accept"
@@ -86,7 +92,8 @@ const kindBadgeClass = computed(() => {
     schedule_buffer: 'bg-purple-100 text-purple-800',
     increase_energy: 'bg-green-100 text-green-800',
     delegate_task: 'bg-yellow-100 text-yellow-800',
-    create_min_viable_version: 'bg-indigo-100 text-indigo-800'
+    create_min_viable_version: 'bg-indigo-100 text-indigo-800',
+    task_to_calendar: 'bg-cyan-100 text-cyan-800'
   }
   return classes[props.candidate.candidate_kind]
 })

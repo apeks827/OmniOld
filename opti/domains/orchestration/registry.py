@@ -174,7 +174,7 @@ async def adaptive_suggestions_step_factory(connection: aiosqlite.Connection) ->
 
     async def adaptive_suggestions(run_id: str, scope_key: str, context: Dict[str, Any]) -> Dict[str, Any]:
         date_str = context.get("date_str") or _get_date_str_from_scope(scope_key)
-        payload = await suggestions_service.generate_for_review(date_str)
+        payload = await suggestions_service.generate_for_review(date_str, orchestration_run_id=run_id)
         
         proposal_summaries = [
             candidate.get("proposed_change", "")

@@ -112,7 +112,10 @@ async def daily_review_materialization_step_factory(connection: aiosqlite.Connec
                 primary_bottleneck=primary_bottleneck,
                 contributing_factors=[],  # Will be populated based on context in future iterations
                 evidence_refs=[f"orchestration_run:{run_id}"],  # Link to orchestration run
-                created_at=existing_review.created_at
+                created_at=existing_review.created_at,
+                # Preserve orchestration linkage and timestamps from existing review
+                orchestration_run_id=existing_review.orchestration_run_id,
+                last_suggestions_generated_at=existing_review.last_suggestions_generated_at
             )
             saved_review = await suggestions_repo.update_daily_review(review)
         else:
@@ -124,7 +127,10 @@ async def daily_review_materialization_step_factory(connection: aiosqlite.Connec
                 primary_bottleneck=primary_bottleneck,
                 contributing_factors=[],  # Will be populated based on context in future iterations
                 evidence_refs=[f"orchestration_run:{run_id}"],  # Link to orchestration run
-                created_at=datetime.now()
+                created_at=datetime.now(),
+                # For new reviews, initialize orchestration fields as None
+                orchestration_run_id=None,
+                last_suggestions_generated_at=None
             )
             saved_review = await suggestions_repo.create_daily_review(review)
 

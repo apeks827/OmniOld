@@ -81,17 +81,20 @@ class SuggestionsRepository:
             primary_bottleneck=BottleneckType(row["primary_bottleneck"]),
             contributing_factors=_deserialize_bottleneck_list(row["contributing_factors_json"]),
             evidence_refs=_deserialize_str_list(row["evidence_refs_json"]),
-            created_at=_from_iso(row["created_at"]) or datetime.now()
+            created_at=_from_iso(row["created_at"]) or datetime.now(),
+            last_suggestions_generated_at=_from_iso(row["last_suggestions_generated_at"]),
+            orchestration_run_id=row["orchestration_run_id"],
         )
 
-    async def create_daily_review(self, review: DailyReview) -> DailyReview:
+    async def create_daily_review(self, review: DailyReview, *, commit: bool = True) -> DailyReview:
         try:
             query = """
                 INSERT INTO daily_reviews (
                     id, date, summary_text, primary_bottleneck, 
-                    contributing_factors_json, evidence_refs_json, created_at
+                    contributing_factors_json, evidence_refs_json, created_at,
+                    last_suggestions_generated_at, orchestration_run_id
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
             params = [
                 review.id,
@@ -100,24 +103,29 @@ class SuggestionsRepository:
                 review.primary_bottleneck.value,
                 _serialize_list(review.contributing_factors),
                 _serialize_list(review.evidence_refs),
-                _to_iso(review.created_at)
+                _to_iso(review.created_at),
+                _to_iso(review.last_suggestions_generated_at),
+                review.orchestration_run_id,
             ]
 
             await self.connection.execute(query, params)
-            await self.connection.commit()
+            if commit:
+                await self.connection.commit()
 
             return review
         except Exception as e:
             raise DatabaseError(f"Failed to create daily review: {e}")
 
-    async def update_daily_review(self, review: DailyReview) -> DailyReview:
+    async def update_daily_review(self, review: DailyReview, *, commit: bool = True) -> DailyReview:
         try:
             query = """
                 UPDATE daily_reviews
                 SET summary_text = ?,
                     primary_bottleneck = ?,
                     contributing_factors_json = ?,
-                    evidence_refs_json = ?
+                    evidence_refs_json = ?,
+                    last_suggestions_generated_at = ?,
+                    orchestration_run_id = ?
                 WHERE id = ?
             """
             params = [
@@ -125,11 +133,14 @@ class SuggestionsRepository:
                 review.primary_bottleneck.value,
                 _serialize_list(review.contributing_factors),
                 _serialize_list(review.evidence_refs),
+                _to_iso(review.last_suggestions_generated_at),
+                review.orchestration_run_id,
                 review.id
             ]
 
             await self.connection.execute(query, params)
-            await self.connection.commit()
+            if commit:
+                await self.connection.commit()
 
             return review
         except Exception as e:
@@ -184,7 +195,7 @@ class SuggestionsRepository:
             created_at=_from_iso(row["created_at"]) or datetime.now(),
         )
 
-    async def create_adaptation_candidate(self, candidate: AdaptationCandidate) -> AdaptationCandidate:
+    async def create_adaptation_candidate(self, candidate: AdaptationCandidate, *, commit: bool = True) -> AdaptationCandidate:
         try:
             query = """
                 INSERT INTO adaptation_candidates (
@@ -212,7 +223,8 @@ class SuggestionsRepository:
             ]
 
             await self.connection.execute(query, params)
-            await self.connection.commit()
+            if commit:
+                await self.connection.commit()
 
             return candidate
         except Exception as e:
@@ -253,6 +265,22 @@ class SuggestionsRepository:
             return self._row_to_adaptation(row)
         except Exception as e:
             raise DatabaseError(f"Failed to get adaptation candidate: {e}")
+
+    async def delete_pending_candidates_for_review(self, review_id: str, *, commit: bool = True) -> None:
+        """Delete only pending candidates when regenerating suggestions for a review."""
+        try:
+            await self.connection.execute(
+                "DELETE FROM adaptation_candidates WHERE review_id = ? AND status = ?",
+                (review_id, SuggestionStatus.PENDING.value),
+            )
+            await self.connection.execute(
+                "DELETE FROM task_candidates WHERE review_id = ? AND status = ?",
+                (review_id, SuggestionStatus.PENDING.value),
+            )
+            if commit:
+                await self.connection.commit()
+        except Exception as e:
+            raise DatabaseError(f"Failed to delete pending candidates for review: {e}")
 
     async def update_adaptation_status(self, candidate_id: str, status: SuggestionStatus) -> None:
         try:
@@ -326,7 +354,7 @@ class SuggestionsRepository:
             created_at=_from_iso(row["created_at"]) or datetime.now()
         )
 
-    async def create_task_candidate(self, candidate: TaskCandidate) -> TaskCandidate:
+    async def create_task_candidate(self, candidate: TaskCandidate, *, commit: bool = True) -> TaskCandidate:
         try:
             query = """
                 INSERT INTO task_candidates (
@@ -349,7 +377,8 @@ class SuggestionsRepository:
             ]
 
             await self.connection.execute(query, params)
-            await self.connection.commit()
+            if commit:
+                await self.connection.commit()
 
             return candidate
         except Exception as e:
