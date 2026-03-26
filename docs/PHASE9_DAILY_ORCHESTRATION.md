@@ -1,8 +1,8 @@
 # PHASE 9: Daily Orchestration
 
-_Status: In Progress — Stage 1 and Stage 2 completed_
+_Status: In Progress — Stage 1, Stage 2, and Stage 3 completed_
 
-> See `STAGE2_DAILY_PIPELINE_STATUS.md` for the current reality-based status of the Stage 2 pipeline and component maturity.
+> See `STAGE3_CONTEXT_COUPLING_IMPLEMENTATION.md` for the current reality-based status of the Stage 3 pipeline and context coupling.
 
 **Purpose**: To automate the daily workflow of Opti, creating a seamless rhythm of morning planning, midday adaptation, and evening reflection. This phase transforms Opti from a reactive tool into a proactive daily companion.
 
@@ -114,16 +114,22 @@ outbox_preparation ← notification_digest
 -   Idempotency keys for each step.
 -   Integration tests for the full daily pipeline.
 
-### Stage 3: Backend - Failure Handling & Resume
+### Stage 3: Backend - Context Coupling & Daily Review Materialization [COMPLETED]
 
-**Goal**: Implement robust failure handling, retry logic, and resume capability.
+**Goal**: Turn isolated orchestration steps into a connected daily pipeline with shared context and a persisted daily review artifact.
 
-**Deliverables**:
--   Failure classification (validation, dependency, infra, domain).
--   Retry logic for retryable failures.
--   Resume logic that skips already-successful steps.
--   Blocked step detection when dependencies fail.
--   Tests for various failure scenarios.
+**Current Status**: See [STAGE3_CONTEXT_COUPLING_IMPLEMENTATION.md](./STAGE3_CONTEXT_COUPLING_IMPLEMENTATION.md) for the shipped implementation.
+
+**Delivered**:
+-   Shared execution context built from completed step outputs.
+-   Explicit `depends_on` wiring in the daily pipeline definition.
+-   New `daily_review_materialization` step that creates/updates `daily_reviews` from orchestration context.
+-   End-to-end bottleneck taxonomy alignment, including `admin_leakage`.
+-   Integration coverage for bottleneck preservation and fallback behavior.
+
+**Known Debt**:
+-   The materialized review does not yet embed adaptive suggestion content in its summary text.
+-   `adaptive_suggestions` candidates remain queryable via their own tables and linked review records, but are not yet folded into the review narrative.
 
 ### Stage 4: Backend - Scheduling Integration
 
