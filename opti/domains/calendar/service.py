@@ -118,7 +118,7 @@ class CalendarService:
             updates["sync_error"] = None
             updates["last_sync_at"] = None
             if "sync_direction" not in updates:
-                updates["sync_direction"] = slot.sync_direction or "bidirectional"
+                updates["sync_direction"] = slot.sync_direction or "to_external"
             
         return await self.repository.update_slot(slot_id, **updates)
 

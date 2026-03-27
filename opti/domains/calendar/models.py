@@ -21,7 +21,7 @@ class CalendarSlot:
     sync_status: Optional[str] = 'not_synced'
     last_sync_at: Optional[datetime] = None
     sync_error: Optional[str] = None
-    sync_direction: Optional[str] = 'bidirectional'
+    sync_direction: Optional[str] = 'to_external'
     read_only: bool = False
 
     @property
@@ -45,4 +45,4 @@ class CalendarSlot:
             self.read_only = True
 
         if self.sync_direction is None:
-            self.sync_direction = 'bidirectional'
+            self.sync_direction = 'to_external'

@@ -27,6 +27,11 @@ New to Opti? Start here:
 
 ### Feature Architecture
 
+- **Stage 11 status:**
+  - `STAGE11_PASS1_STATUS.md` — minimal truthful status for Stage 11 PASS 1 operator foundation
+  - `STAGE11_PASS2_STATUS.md` — canonical PASS 2 cleanup/status note for the active Apple surface boundary
+  - `STAGE11_PASS3_STATUS.md` — canonical PASS 3 completion/status note for Apple Calendar projection semantics and Stage 11 sign-off
+
 - **Stage 9 Observability:**
   - `STAGE9_OBSERVABILITY_ARCHITECTURE.md` — orchestration observability architecture
   - `STAGE9_OBSERVABILITY_API.md` — orchestration observability API reference
@@ -188,6 +193,11 @@ Focus on:
 2. `OPERATIONS.md`
 3. `ERROR_DETECTION_CRON.md`
 4. `PHASE9_DAILY_ORCHESTRATION.md`
+5. `STAGE11_PASS1_STATUS.md`
+6. `STAGE11_PASS2_STATUS.md`
+7. `STAGE11_PASS3_STATUS.md`
+8. `apple_sync_setup.md` (calendar-only active Apple sync surface)
+9. `apple_sync_troubleshooting.md` (calendar-only active Apple sync diagnostics)
 
 ---
 

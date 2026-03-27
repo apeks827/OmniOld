@@ -91,16 +91,16 @@ async def test_cannot_delete_imported_slot(calendar_service):
 
 
 @pytest.mark.asyncio
-async def test_can_update_bidirectional_slot(calendar_service):
-    """Test that bidirectional slots can be updated."""
-    # Create a normal bidirectional slot
+async def test_can_update_local_projection_slot(calendar_service):
+    """Test that local Opti-owned projection slots can be updated."""
+    # Create a normal local projection slot
     slot = await calendar_service.create_slot(
         title="My Event",
         start_time=datetime.now() + timedelta(hours=1),
         end_time=datetime.now() + timedelta(hours=2),
     )
     
-    assert slot.sync_direction == 'bidirectional'
+    assert slot.sync_direction == 'to_external'
     assert slot.is_imported_from_apple is False
     assert slot.read_only is False
     
@@ -114,9 +114,9 @@ async def test_can_update_bidirectional_slot(calendar_service):
 
 
 @pytest.mark.asyncio
-async def test_can_delete_bidirectional_slot(calendar_service):
-    """Test that bidirectional slots can be deleted."""
-    # Create a normal bidirectional slot
+async def test_can_delete_local_projection_slot(calendar_service):
+    """Test that local Opti-owned projection slots can be deleted."""
+    # Create a normal local projection slot
     slot = await calendar_service.create_slot(
         title="My Event",
         start_time=datetime.now() + timedelta(hours=1),

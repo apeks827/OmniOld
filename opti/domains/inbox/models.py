@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 from enum import Enum
-import uuid
 
 
 class InboxItemStatus(str, Enum):
@@ -21,7 +20,7 @@ class InboxItemStatus(str, Enum):
 @dataclass
 class InboxItem:
     """Inbox item domain model representing a captured task."""
-    
+
     id: str
     text: str
     source: str
@@ -34,6 +33,9 @@ class InboxItem:
     last_sync_at: Optional[datetime] = None
     sync_error: Optional[str] = None
     sync_direction: Optional[str] = 'from_external'
+    operator_source_ref: Optional[str] = None
+    operator_idempotency_key: Optional[str] = None
+    operator_actor_json: Optional[str] = None
 
     def __post_init__(self):
         """Set default values for datetime fields if not provided."""

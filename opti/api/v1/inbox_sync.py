@@ -48,8 +48,8 @@ async def get_inbox_item_sync_status(
         "last_sync_at": item.last_sync_at.isoformat() if item.last_sync_at else None,
         "sync_error": item.sync_error,
         "sync_context": {
-            "source": "apple_reminders",
+            "source": item.source,
             "imported_at": item.created_at.isoformat(),
-            "reminders_list": "Inbox",
+            "external_id": item.external_id,
         } if item.external_id else None,
     }

@@ -4,8 +4,7 @@ from opti.domains.orchestration.models import PipelineDefinition, StepDefinition
 
 DAILY_PIPELINE_STEPS = [
     StepDefinition(name="ios_calendar_sync", depends_on=[]),
-    StepDefinition(name="ios_reminders_sync", depends_on=[]),
-    StepDefinition(name="inbox_batch", depends_on=["ios_reminders_sync"]),
+    StepDefinition(name="inbox_batch", depends_on=[]),
     StepDefinition(name="task_scoring", depends_on=["inbox_batch"]),
     StepDefinition(name="daily_explanation", depends_on=["inbox_batch", "task_scoring", "ios_calendar_sync"]),
     StepDefinition(name="adaptive_suggestions", depends_on=["daily_explanation"]),

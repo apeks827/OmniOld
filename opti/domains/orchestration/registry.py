@@ -206,14 +206,10 @@ async def build_default_registry(connection: aiosqlite.Connection) -> StepRegist
         morning_brief_build_step_factory,
         notification_delivery_step_factory,
     )
-    from opti.domains.sync.orchestration_steps import (
-        ios_calendar_sync_step_factory,
-        ios_reminders_sync_step_factory,
-    )
+    from opti.domains.sync.orchestration_steps import ios_calendar_sync_step_factory
     
     registry = StepRegistry()
     registry.register("ios_calendar_sync", await ios_calendar_sync_step_factory(connection))
-    registry.register("ios_reminders_sync", await ios_reminders_sync_step_factory(connection))
     registry.register("inbox_batch", await inbox_batch_step_factory(connection))
     registry.register("daily_explanation", await daily_explanation_step_factory(connection))
     registry.register("task_scoring", await task_scoring_step_factory(connection))

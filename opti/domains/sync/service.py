@@ -176,11 +176,14 @@ class SyncService:
         correlation_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Sync Apple Calendar with Opti calendar_slots.
-        
-        MVP behavior:
-        - Import Apple Calendar events → Opti calendar_slots (read-only in Opti)
-        - Export Opti calendar_slots → Apple Calendar (bidirectional)
+        Rebuild Apple Calendar as a one-way Opti projection.
+
+        Product semantics:
+        - Opti calendar_slots are the only source of truth
+        - Apple Calendar is a display-only projection, not a sync peer
+        - Exported Opti plan blocks are disposable projection state
+        - For each target day, previously exported Opti projection events are removed
+          and recreated from current Opti truth
         """
         config = await self.sync_repo.get_config(ServiceType.APPLE_CALENDAR)
         if not config:
@@ -189,7 +192,6 @@ class SyncService:
         if not config.enabled:
             raise ValidationError("Apple Calendar sync is disabled")
 
-        # Create sync history record
         history = await self.sync_repo.create_history(
             ServiceType.APPLE_CALENDAR,
             sync_type,
@@ -200,7 +202,6 @@ class SyncService:
         start_time = datetime.now()
 
         try:
-            # Decrypt credentials
             config_dict = json.loads(config.config_data)
             username = config_dict["username"]
             password_data = self._decrypt_credentials(config_dict["password_encrypted"])
@@ -208,98 +209,71 @@ class SyncService:
             calendar_name = config_dict.get("calendar_name", "Opti")
             sync_range_days = config_dict.get("sync_time_range_days", 90)
 
-            # Connect to CalDAV
             client = self._create_caldav_client(username, password)
             client.connect()
 
-            # Fetch events from Apple Calendar
-            start_date = datetime.now() - timedelta(days=30)
-            end_date = datetime.now() + timedelta(days=sync_range_days)
-            events = client.fetch_events(calendar_name, start_date, end_date)
-            result.events_fetched = len(events)
+            projection_window_start = datetime.now() - timedelta(days=30)
+            projection_window_end = datetime.now() + timedelta(days=sync_range_days)
 
-            # Import events to Opti (read-only)
-            calendar_service = CalendarService(self.calendar_repo)
-            for event in events:
-                try:
-                    # Check if already imported by external_id first
-                    existing_slot = await self.calendar_repo.get_slot_by_external_id(event.get("uid"))
-                    if existing_slot:
-                        result.events_skipped += 1
-                        continue
-
-                    # Fallback duplicate check by title/time for legacy rows without external_id
-                    existing_slots = await self.calendar_repo.list_slots(
-                        start_date=event["start"],
-                        end_date=event["end"],
-                        limit=1000,
-                    )
-                    duplicate = any(
-                        slot.title == event["title"] and slot.start_time == event["start"]
-                        for slot in existing_slots
-                    )
-                    if duplicate:
-                        result.events_skipped += 1
-                        continue
-
-                    # Import event as calendar slot (read-only in Opti)
-                    imported_slot = await calendar_service.create_slot(
-                        title=event["title"],
-                        start_time=event["start"],
-                        end_time=event["end"],
-                        description=event.get("description"),
-                        location=event.get("location"),
-                        all_day=event.get("all_day", False),
-                    )
-                    # Mark imported slot with Apple sync metadata
-                    await self.calendar_repo.update_slot(
-                        imported_slot.id,
-                        external_id=event.get("uid"),
-                        sync_status='synced',
-                        last_sync_at=datetime.now(),
-                        sync_direction='from_external',
-                    )
-                    result.events_imported += 1
-                except Exception as e:
-                    logger.warning("Failed to import event '%s': %s", event.get("title"), e)
-                    result.errors.append({
-                        "event_title": event.get("title"),
-                        "error": str(e),
-                    })
-
-            # Export Opti slots to Apple Calendar (bidirectional sync)
-            # Get all Opti slots that need syncing (not synced or pending)
             all_slots = await self.calendar_repo.list_slots(
-                start_date=start_date,
-                end_date=end_date,
+                start_date=projection_window_start,
+                end_date=projection_window_end,
                 limit=10000,
             )
-            
-            for slot in all_slots:
-                try:
-                    # Skip slots imported from Apple (read-only)
-                    if slot.sync_direction == 'from_external':
-                        continue
-                    
-                    # Skip already-synced exported slots unless a local edit marked them pending/failed.
-                    if slot.external_id and slot.sync_status not in {'pending', 'failed', 'not_synced'}:
-                        continue
-                    
-                    # Create or update in Apple Calendar
-                    if slot.external_id:
-                        # Update existing event
-                        client.update_event(
-                            calendar_name=calendar_name,
-                            uid=slot.external_id,
-                            title=slot.title,
-                            start=slot.start_time,
-                            end=slot.end_time,
-                            description=slot.description,
-                            location=slot.location,
-                        )
-                        result.events_updated += 1
-                    else:
-                        # Create new event
+
+            exported_slots = [
+                slot for slot in all_slots
+                if slot.sync_direction != 'from_external'
+            ]
+
+            remote_events = client.fetch_events(
+                calendar_name,
+                projection_window_start,
+                projection_window_end,
+            )
+            result.events_fetched = len(remote_events)
+
+            exported_external_ids = {
+                slot.external_id for slot in exported_slots if slot.external_id
+            }
+            remote_projection_events = [
+                event for event in remote_events
+                if event.get("uid") in exported_external_ids
+                or (event.get("uid") or "").startswith("opti-")
+            ]
+
+            target_days = sorted({slot.start_time.date() for slot in exported_slots} | {
+                event["start"].date() for event in remote_projection_events if event.get("start")
+            })
+
+            projection_uids_by_day = {day: set() for day in target_days}
+            for event in remote_projection_events:
+                event_start = event.get("start")
+                uid = event.get("uid")
+                if not uid or not event_start:
+                    continue
+                event_day = event_start.date()
+                if event_day in projection_uids_by_day:
+                    projection_uids_by_day[event_day].add(uid)
+
+            for day in target_days:
+                day_slots = [slot for slot in exported_slots if slot.start_time.date() == day]
+                deleted_uids = projection_uids_by_day[day]
+
+                for uid in deleted_uids:
+                    client.delete_event(calendar_name=calendar_name, uid=uid)
+                    result.events_updated += 1
+
+                for slot in day_slots:
+                    if slot.external_id and slot.external_id in deleted_uids:
+                        await self.calendar_repo.clear_projection_state(slot.id)
+
+                if not day_slots:
+                    logger.info("Cleared stale Apple Calendar projection events for empty day %s", day.isoformat())
+                    continue
+
+                for slot in day_slots:
+                    try:
                         uid = client.create_event(
                             calendar_name=calendar_name,
                             title=slot.title,
@@ -309,32 +283,28 @@ class SyncService:
                             location=slot.location,
                             all_day=slot.all_day,
                         )
-                        # Update slot with external_id
                         await self.calendar_repo.update_slot(
                             slot.id,
                             external_id=uid,
+                            sync_status='synced',
+                            sync_error=None,
+                            last_sync_at=datetime.now(),
+                            sync_direction='to_external',
                         )
                         result.events_pushed += 1
-                    
-                    # Mark as synced
-                    await self.calendar_repo.update_sync_status(
-                        slot.id,
-                        sync_status='synced',
-                        last_sync_at=datetime.now(),
-                    )
-                    
-                except Exception as e:
-                    logger.warning("Failed to export slot '%s': %s", slot.title, e)
-                    await self.calendar_repo.update_sync_status(
-                        slot.id,
-                        sync_status='failed',
-                        sync_error=str(e),
-                    )
-                    result.errors.append({
-                        "slot_id": slot.id,
-                        "slot_title": slot.title,
-                        "error": str(e),
-                    })
+                    except Exception as e:
+                        logger.warning("Failed to project slot '%s': %s", slot.title, e)
+                        await self.calendar_repo.clear_projection_state(slot.id)
+                        await self.calendar_repo.update_sync_status(
+                            slot.id,
+                            sync_status='failed',
+                            sync_error=str(e),
+                        )
+                        result.errors.append({
+                            "slot_id": slot.id,
+                            "slot_title": slot.title,
+                            "error": str(e),
+                        })
 
             client.disconnect()
 
@@ -589,21 +559,15 @@ class SyncService:
         }
 
     async def get_sync_status(self) -> Dict[str, Any]:
-        """Get current sync status for all services, matching Stage 10 API contract."""
+        """Get current sync status for active services."""
         calendar_config = await self.sync_repo.get_config(ServiceType.APPLE_CALENDAR)
-        reminders_config = await self.sync_repo.get_config(ServiceType.APPLE_REMINDERS)
 
         calendar_history = await self.sync_repo.list_history(
             service_type=ServiceType.APPLE_CALENDAR,
             limit=1,
         )
-        reminders_history = await self.sync_repo.list_history(
-            service_type=ServiceType.APPLE_REMINDERS,
-            limit=1,
-        )
 
         calendar_latest = calendar_history[0] if calendar_history else None
-        reminders_latest = reminders_history[0] if reminders_history else None
 
         return {
             "calendar": {
@@ -618,43 +582,24 @@ class SyncService:
                     "message": calendar_latest.error_message,
                 } if calendar_latest and calendar_latest.status == SyncHistoryStatus.FAILED else None,
             },
-            "reminders": {
-                "enabled": reminders_config.enabled if reminders_config else False,
-                "last_sync_at": reminders_config.last_sync_at.isoformat() if reminders_config and reminders_config.last_sync_at else None,
-                "sync_status": reminders_latest.status.value if reminders_latest else ("not_configured" if not reminders_config else None),
-                "next_scheduled_sync": None,
-                "stats": await self._build_service_stats(ServiceType.APPLE_REMINDERS),
-                "last_error": {
-                    "timestamp": reminders_latest.completed_at.isoformat() if reminders_latest and reminders_latest.completed_at else None,
-                    "error_code": reminders_latest.error_code,
-                    "message": reminders_latest.error_message,
-                } if reminders_latest and reminders_latest.status == SyncHistoryStatus.FAILED else None,
-            },
         }
 
     async def get_sync_stats(self) -> Dict[str, Any]:
-        """Get aggregated sync statistics."""
+        """Get aggregated sync statistics for active services."""
         return {
             "calendar": await self._build_service_stats(ServiceType.APPLE_CALENDAR),
-            "reminders": await self._build_service_stats(ServiceType.APPLE_REMINDERS),
         }
 
     async def get_sync_config(self) -> Dict[str, Any]:
-        """Get current sync configuration, matching Stage 10 API contract."""
+        """Get current sync configuration for active services."""
         calendar_config = await self.sync_repo.get_config(ServiceType.APPLE_CALENDAR)
-        reminders_config = await self.sync_repo.get_config(ServiceType.APPLE_REMINDERS)
 
         calendar_history = await self.sync_repo.list_history(
             service_type=ServiceType.APPLE_CALENDAR,
             limit=1,
         )
-        reminders_history = await self.sync_repo.list_history(
-            service_type=ServiceType.APPLE_REMINDERS,
-            limit=1,
-        )
 
         calendar_payload = json.loads(calendar_config.config_data) if calendar_config else {}
-        reminders_payload = json.loads(reminders_config.config_data) if reminders_config else {}
 
         return {
             "calendar": {
@@ -663,13 +608,6 @@ class SyncService:
                 "calendar_name": calendar_payload.get("calendar_name") if calendar_config else None,
                 "last_sync_at": calendar_config.last_sync_at.isoformat() if calendar_config and calendar_config.last_sync_at else None,
                 "sync_status": calendar_history[0].status.value if calendar_history else "not_configured",
-            },
-            "reminders": {
-                "enabled": reminders_config.enabled if reminders_config else False,
-                "configured": reminders_config is not None,
-                "reminders_list": reminders_payload.get("reminders_list") if reminders_config else None,
-                "last_sync_at": reminders_config.last_sync_at.isoformat() if reminders_config and reminders_config.last_sync_at else None,
-                "sync_status": reminders_history[0].status.value if reminders_history else "not_configured",
             },
         }
 

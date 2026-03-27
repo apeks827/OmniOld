@@ -20,6 +20,7 @@ from opti.api.v1.tasks import router as tasks_router
 from opti.api.v1.errors import router as errors_router
 from opti.api.v1.sync import router as sync_router
 from opti.api.v1.calendar_sync import router as calendar_sync_router
+from opti.api.v1.operator import router as operator_router
 from opti.api.v1.inbox_sync import router as inbox_sync_router
 from opti.core.errors import AppError, error_to_dict
 from opti.core.logging import get_correlation_id, get_logger, log_exception
@@ -43,6 +44,7 @@ api_router.include_router(notifications_router)
 api_router.include_router(errors_router)
 api_router.include_router(sync_router)
 api_router.include_router(calendar_sync_router)
+api_router.include_router(operator_router)
 api_router.include_router(inbox_sync_router)
 
 

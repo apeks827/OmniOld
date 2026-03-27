@@ -7,7 +7,14 @@ import uuid
 import aiosqlite
 
 from opti.domains.inbox.models import InboxItem, InboxItemStatus
-from opti.core.errors import DatabaseError, NotFoundError
+from opti.core.errors import ConflictError, DatabaseError, NotFoundError
+
+
+INBOX_ITEM_COLUMNS = """
+    id, text, source, status, task_draft_json, created_at, updated_at,
+    external_id, sync_status, last_sync_at, sync_error, sync_direction,
+    operator_source_ref, operator_idempotency_key, operator_actor_json
+"""
 
 
 def _to_iso(dt: Optional[datetime]) -> Optional[str]:
@@ -41,6 +48,9 @@ class InboxRepository:
             last_sync_at=_from_iso(row["last_sync_at"]) if "last_sync_at" in row.keys() and row["last_sync_at"] else None,
             sync_error=row["sync_error"] if "sync_error" in row.keys() else None,
             sync_direction=row["sync_direction"] if "sync_direction" in row.keys() else "from_external",
+            operator_source_ref=row["operator_source_ref"] if "operator_source_ref" in row.keys() else None,
+            operator_idempotency_key=row["operator_idempotency_key"] if "operator_idempotency_key" in row.keys() else None,
+            operator_actor_json=row["operator_actor_json"] if "operator_actor_json" in row.keys() else None,
         )
 
     async def create_item(
@@ -51,20 +61,23 @@ class InboxRepository:
         sync_status: str = 'not_synced',
         last_sync_at: Optional[datetime] = None,
         sync_direction: str = 'from_external',
+        operator_source_ref: Optional[str] = None,
+        operator_idempotency_key: Optional[str] = None,
+        operator_actor_json: Optional[str] = None,
     ) -> InboxItem:
         """Create a new inbox item."""
         try:
             item_id = str(uuid.uuid4())
             now = _to_iso(datetime.now())
-            
-            query = """
+
+            query = f"""
                 INSERT INTO inbox_items (
                     id, text, source, status, created_at, updated_at,
-                    external_id, sync_status, last_sync_at, sync_error, sync_direction
+                    external_id, sync_status, last_sync_at, sync_error, sync_direction,
+                    operator_source_ref, operator_idempotency_key, operator_actor_json
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id, text, source, status, task_draft_json, created_at, updated_at,
-                          external_id, sync_status, last_sync_at, sync_error, sync_direction
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING {INBOX_ITEM_COLUMNS}
             """
             params = [
                 item_id,
@@ -78,71 +91,121 @@ class InboxRepository:
                 _to_iso(last_sync_at),
                 None,
                 sync_direction,
+                operator_source_ref,
+                operator_idempotency_key,
+                operator_actor_json,
             ]
-            
+
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
+            await cursor.close()
             await self.connection.commit()
-            
+
             return self._row_to_inbox_item(row)
+        except aiosqlite.IntegrityError as e:
+            raise ConflictError(
+                "Inbox item already exists for operator idempotency metadata",
+                {"error": str(e)},
+            )
         except Exception as e:
             raise DatabaseError(f"Failed to create inbox item: {e}")
 
     async def get_item_by_id(self, item_id: str) -> InboxItem:
         """Get inbox item by ID."""
         try:
-            query = """
-                SELECT id, text, source, status, task_draft_json, created_at, updated_at,
-                       external_id, sync_status, last_sync_at, sync_error, sync_direction
+            query = f"""
+                SELECT {INBOX_ITEM_COLUMNS}
                 FROM inbox_items
                 WHERE id = ?
             """
             cursor = await self.connection.execute(query, (item_id,))
             row = await cursor.fetchone()
-            
+
             if not row:
                 raise NotFoundError(f"Inbox item not found", {"item_id": item_id})
-            
+
             return self._row_to_inbox_item(row)
         except NotFoundError:
             raise
         except Exception as e:
             raise DatabaseError(f"Failed to get inbox item: {e}", {"item_id": item_id})
 
+    async def get_operator_item(
+        self,
+        *,
+        source: str,
+        source_ref: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Optional[InboxItem]:
+        """Get existing operator item by dedicated idempotency metadata."""
+        try:
+            conditions = ["source = ?"]
+            params: list[Any] = [source]
+
+            identity_conditions = []
+            if source_ref:
+                identity_conditions.append("operator_source_ref = ?")
+                params.append(source_ref)
+            if idempotency_key:
+                identity_conditions.append("operator_idempotency_key = ?")
+                params.append(idempotency_key)
+
+            if not identity_conditions:
+                return None
+
+            query = f"""
+                SELECT {INBOX_ITEM_COLUMNS}
+                FROM inbox_items
+                WHERE {' AND '.join(conditions)}
+                  AND ({' OR '.join(identity_conditions)})
+                ORDER BY created_at ASC
+                LIMIT 1
+            """
+            cursor = await self.connection.execute(query, params)
+            row = await cursor.fetchone()
+            return self._row_to_inbox_item(row) if row else None
+        except Exception as e:
+            raise DatabaseError(f"Failed to get operator inbox item: {e}")
+
     async def update_item(self, item_id: str, **kwargs) -> InboxItem:
         """Update inbox item fields."""
         try:
             updates = []
             params = []
-            
+
             for field, value in kwargs.items():
                 if value is not None:
                     updates.append(f"{field} = ?")
                     params.append(value)
-            
+
             if not updates:
                 return await self.get_item_by_id(item_id)
-            
+
             updates.append("updated_at = ?")
             params.append(_to_iso(datetime.now()))
             params.append(item_id)
-            
+
             query = f"""
-                UPDATE inbox_items 
-                SET {', '.join(updates)} 
+                UPDATE inbox_items
+                SET {', '.join(updates)}
                 WHERE id = ?
-                RETURNING id, text, source, status, task_draft_json, created_at, updated_at,
-                          external_id, sync_status, last_sync_at, sync_error, sync_direction
+                RETURNING {INBOX_ITEM_COLUMNS}
             """
-            
+
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
+            await cursor.close()
             await self.connection.commit()
-            
+
             if not row:
                 raise NotFoundError(f"Inbox item not found", {"item_id": item_id})
-            
+
             return self._row_to_inbox_item(row)
+        except aiosqlite.IntegrityError as e:
+            raise ConflictError(
+                "Inbox item update violated operator idempotency metadata uniqueness",
+                {"item_id": item_id, "error": str(e)},
+            )
         except NotFoundError:
             raise
         except Exception as e:
@@ -156,27 +219,25 @@ class InboxRepository:
     ) -> List[InboxItem]:
         """Get list of inbox items with optional filtering. Excludes discarded items by default."""
         try:
-            query = """
-                SELECT id, text, source, status, task_draft_json, created_at, updated_at,
-                       external_id, sync_status, last_sync_at, sync_error, sync_direction
+            query = f"""
+                SELECT {INBOX_ITEM_COLUMNS}
                 FROM inbox_items
             """
             params = []
-            
+
             if status:
                 query += " WHERE status = ?"
                 params.append(status.value)
             else:
-                # Exclude discarded items from default list
                 query += " WHERE status != ?"
                 params.append(InboxItemStatus.DISCARDED.value)
-            
+
             query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
             params.extend([limit, offset])
-            
+
             cursor = await self.connection.execute(query, params)
             rows = await cursor.fetchall()
-            
+
             return [self._row_to_inbox_item(row) for row in rows]
         except Exception as e:
             raise DatabaseError(f"Failed to list inbox items: {e}")
@@ -186,15 +247,14 @@ class InboxRepository:
         try:
             query = "SELECT COUNT(*) FROM inbox_items"
             params = []
-            
+
             if status:
                 query += " WHERE status = ?"
                 params.append(status.value)
             else:
-                # Exclude discarded items from default count
                 query += " WHERE status != ?"
                 params.append(InboxItemStatus.DISCARDED.value)
-            
+
             cursor = await self.connection.execute(query, params)
             result = await cursor.fetchone()
             return result[0]

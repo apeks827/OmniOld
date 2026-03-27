@@ -188,7 +188,7 @@ class CalendarRepository:
                 'not_synced',
                 None,
                 None,
-                _to_db_sync_direction('bidirectional')
+                _to_db_sync_direction('to_external')
             ]
             
             cursor = await self.connection.execute(query, params)
@@ -303,3 +303,34 @@ class CalendarRepository:
             return await self.update_slot(slot_id, **updates)
         except Exception as e:
             raise DatabaseError(f"Failed to update sync status: {e}")
+    async def clear_projection_state(self, slot_id: str) -> CalendarSlot:
+        """Clear disposable Apple projection linkage for an Opti-owned slot."""
+        try:
+            query = """
+                UPDATE calendar_slots
+                SET external_id = NULL,
+                    sync_status = 'not_synced',
+                    last_sync_at = NULL,
+                    sync_error = NULL,
+                    sync_direction = ?,
+                    updated_at = ?
+                WHERE id = ?
+                RETURNING id, title, description, start_time, end_time, location, all_day,
+                          created_at, updated_at, external_id, sync_status, last_sync_at,
+                          sync_error, sync_direction
+            """
+            cursor = await self.connection.execute(
+                query,
+                (_to_db_sync_direction('to_external'), _to_iso(datetime.now()), slot_id),
+            )
+            row = await cursor.fetchone()
+            await self.connection.commit()
+
+            if not row:
+                raise NotFoundError("Calendar slot not found", {"slot_id": slot_id})
+
+            return self._row_to_slot(row)
+        except NotFoundError:
+            raise
+        except Exception as e:
+            raise DatabaseError(f"Failed to clear projection state: {e}", {"slot_id": slot_id})

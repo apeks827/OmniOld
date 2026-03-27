@@ -48,8 +48,9 @@ async def get_slot_sync_status(
         "last_sync_at": slot.last_sync_at.isoformat() if slot.last_sync_at else None,
         "sync_error": slot.sync_error,
         "sync_context": {
-            "source": "apple_calendar",
-            "imported_at": slot.created_at.isoformat(),
+            "source": "apple_calendar_projection" if slot.sync_direction != "from_external" else "apple_calendar",
+            "direction": slot.sync_direction,
+            "projected_at": slot.last_sync_at.isoformat() if slot.last_sync_at else None,
             "last_updated_at": slot.updated_at.isoformat(),
         } if slot.external_id else None,
     }

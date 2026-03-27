@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel
 
 from opti.api.deps import get_db_connection
+from opti.core.errors import NotFoundError
 from opti.domains.sync.repository import SyncRepository
 from opti.domains.sync.service import SyncService
 from opti.domains.sync.models import ServiceType, SyncType
@@ -21,13 +22,6 @@ class ConfigureCalendarRequest(BaseModel):
     password: str
     calendar_name: str = "Opti"
     sync_time_range_days: int = 90
-    enabled: bool = True
-
-
-class ConfigureRemindersRequest(BaseModel):
-    username: str
-    password: str
-    reminders_list: str = "Inbox"
     enabled: bool = True
 
 
@@ -68,25 +62,6 @@ async def configure_calendar_sync(
     }
 
 
-@router.post("/reminders/config", status_code=status.HTTP_200_OK)
-async def configure_reminders_sync(
-    payload: ConfigureRemindersRequest,
-    service: SyncService = Depends(get_sync_service),
-):
-    """Configure Apple Reminders sync."""
-    result = await service.configure_reminders_sync(
-        username=payload.username,
-        password=payload.password,
-        reminders_list=payload.reminders_list,
-        enabled=payload.enabled,
-    )
-    return {
-        "success": True,
-        "message": "Apple Reminders sync configured successfully",
-        "config": result,
-    }
-
-
 @router.get("/config", status_code=status.HTTP_200_OK)
 async def get_sync_config(
     service: SyncService = Depends(get_sync_service),
@@ -100,8 +75,11 @@ async def update_sync_config(
     payload: UpdateConfigRequest,
     service: SyncService = Depends(get_sync_service),
 ):
-    """Update sync configuration enabled state."""
+    """Update sync configuration enabled state for active services only."""
     service_type = ServiceType(payload.service_type)
+    if service_type != ServiceType.APPLE_CALENDAR:
+        raise NotFoundError(f"Sync configuration for service '{service_type.value}' is not part of the active product surface")
+
     result = await service.update_sync_config(service_type=service_type, enabled=payload.enabled)
     return {
         "success": True,
@@ -115,12 +93,14 @@ async def delete_sync_config(
     service_type: str,
     service: SyncService = Depends(get_sync_service),
 ):
-    """Delete sync configuration."""
+    """Delete sync configuration for active services only."""
     service_type_enum = ServiceType(service_type)
+    if service_type_enum != ServiceType.APPLE_CALENDAR:
+        raise NotFoundError(f"Sync configuration for service '{service_type_enum.value}' is not part of the active product surface")
+
     await service.delete_sync_config(service_type_enum)
     service_labels = {
         ServiceType.APPLE_CALENDAR: "Apple Calendar",
-        ServiceType.APPLE_REMINDERS: "Apple Reminders",
     }
     return {
         "success": True,
@@ -135,16 +115,6 @@ async def trigger_calendar_sync(
 ):
     """Manually trigger Apple Calendar sync."""
     result = await service.sync_calendar(sync_type=SyncType.MANUAL)
-    return result
-
-
-@router.post("/reminders/sync", status_code=status.HTTP_200_OK)
-async def trigger_reminders_sync(
-    payload: TriggerSyncRequest = TriggerSyncRequest(),
-    service: SyncService = Depends(get_sync_service),
-):
-    """Manually trigger Apple Reminders sync."""
-    result = await service.sync_reminders(sync_type=SyncType.MANUAL)
     return result
 
 
@@ -171,8 +141,11 @@ async def get_sync_history(
     offset: int = Query(0, ge=0),
     service: SyncService = Depends(get_sync_service),
 ):
-    """Get sync history."""
-    service_type_enum = ServiceType(service_type) if service_type else None
+    """Get sync history for active services only."""
+    service_type_enum = ServiceType(service_type) if service_type else ServiceType.APPLE_CALENDAR
+    if service_type_enum != ServiceType.APPLE_CALENDAR:
+        raise NotFoundError(f"Sync history for service '{service_type_enum.value}' is not part of the active product surface")
+
     return await service.get_sync_history(
         service_type=service_type_enum,
         limit=limit,
@@ -185,10 +158,12 @@ async def get_sync_details(
     sync_id: str,
     service: SyncService = Depends(get_sync_service),
 ):
-    """Get details of a specific sync operation."""
+    """Get details of a specific sync operation for active services only."""
     sync_repo = service.sync_repo
     history = await sync_repo.get_history(sync_id)
-    
+    if history.service_type != ServiceType.APPLE_CALENDAR:
+        raise NotFoundError(f"Sync details for service '{history.service_type.value}' are not part of the active product surface")
+
     import json
     return {
         "sync_id": history.id,
