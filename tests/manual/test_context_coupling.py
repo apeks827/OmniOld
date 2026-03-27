@@ -1,5 +1,9 @@
 """Manual test for Stage 3 context coupling and materialization."""
 
+import pytest
+
+pytestmark = [pytest.mark.manual, pytest.mark.asyncio]
+
 import asyncio
 import os
 import sqlite3

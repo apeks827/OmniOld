@@ -1,74 +1,209 @@
-# Opti - Development Workflow & Rules
+# Opti Development Workflow
 
-This document defines the mandatory operating contract for the Opti project. All agents (main and subagents) must follow these rules to ensure environment stability and consistency.
+This is the practical local development workflow for `opti`.
 
-## 1. Directory Structure & Context
+Scope of this doc:
+- truthful commands that match the current repo
+- one thin command surface for routine checks
+- clear separation between default automated checks and opt-in manual tests
+- focused → adjacent → aggregate validation instead of late surprise failures
 
-The project follows a split monorepo structure.
+## Repo layout
 
-- **Workspace Root**: `/home/claw/.openclaw/workspace/opti`
-- **Backend Root**: `/home/claw/.openclaw/workspace/opti/opti`
-- **Frontend Root**: `/home/claw/.openclaw/workspace/opti/opti-frontend`
+- Repo root: `opti/`
+- Backend package/app: `opti/`
+- Frontend app: `opti-frontend/`
 
-### **Mandatory CWD Rules**
-- When working on **Backend**: `cd opti`
-- When working on **Frontend**: `cd opti/opti-frontend`
-- **NEVER** create files, virtual environments, or `node_modules` in the global `/home/claw/.openclaw/workspace/`.
+Work from the repo root unless a command explicitly `cd`s into `opti-frontend`.
 
----
+## Environments
 
-## 2. Environments
+### Backend
 
-### **Python (Backend)**
-- **Canonical Environment**: Use the `.venv` directory in `opti/`.
-- **Execution**: Always use `uv run <command>` or `source .venv/bin/activate`.
-- **Package Management**: Use `uv sync` to update dependencies. Avoid `pip install` directly.
-- **Cleanup**: Delete any accidental `venv/` (non-dot) or `__pycache__` in root before completing tasks.
+- Python environment is managed with `uv`.
+- Install/update deps with:
 
-### **Node.js (Frontend)**
-- **Canonical Environment**: `opti/opti-frontend/node_modules/`.
-- **Execution**: Run `npm` commands strictly from `opti/opti-frontend/`.
-- **Vite Proxy**: Ensure `vite.config.ts` proxiess requests to the backend (typically port 8000) using relative paths.
+```bash
+uv sync --extra dev
+```
 
----
+- Run backend commands from the repo root.
 
-## 3. Development Workflow
+### Frontend
 
-### **Before Starting a Task**
-1. Check current working directory (`pwd`).
-2. Verify environment (`ls -a` for `.venv` or `node_modules`).
-3. Read `MEMORY.md` for recent context.
+- Install frontend deps with:
 
-### **Code Changes (No Micro-Patches)**
-- **Avoid repeated small `edit` calls** on the same file.
-- If a file requires more than 2-3 logical changes, **fully rewrite the file** using the `write` tool. This prevents formatting errors and logical drift.
-- **Validation**: After any code change, run a syntax check:
-  - Python: `uv run python -m py_compile <file>`
-  - Frontend: `npm run type-check` (from `opti-frontend/`)
+```bash
+cd opti-frontend && npm install
+```
 
-### **Testing & QA**
-- **Backend Tests**: `uv run pytest` from `opti/`.
-- **Frontend Build**: `npm run build` from `opti/opti-frontend/`.
-- **Cleanup**: Delete temporary logs (`*.log`), scratch scripts (`test_*.py`), and coverage files (`.coverage`) before reporting completion.
+- Run frontend commands from `opti-frontend/` or through the root `Makefile` targets.
 
----
+## Truthful local commands
 
-## 4. Standard Commands
+The repo now exposes a minimal root command surface through `Makefile`:
 
-| Action | Command | Directory |
-| :--- | :--- | :--- |
-| Run Backend | `uv run uvicorn opti.main:app --reload` | `opti/` |
-| Run Frontend | `npm run dev` | `opti/opti-frontend/` |
-| Build Frontend | `npm run build` | `opti/opti-frontend/` |
-| Run Pytest | `uv run pytest` | `opti/` |
-| Type Check | `npm run type-check` | `opti/opti-frontend/` |
+```bash
+make backend-lint
+make backend-lint-all
+make backend-test
+make backend-test-manual
+make backend-check
 
----
+make frontend-lint
+make frontend-typecheck
+make frontend-build
+make frontend-check
 
-## 5. Subagent Handover
+make check
+```
 
-When spawning a subagent (e.g., `developer`, `qa-engineer`):
-1. **Explicit CWD**: Include `cd opti` or `cd opti/opti-frontend` in the task description.
-2. **Explicit Files**: List the exact files the subagent is allowed to modify.
-3. **Environment Reuse**: Explicitly forbid creating new `venv` or `node_modules` folders.
-4. **Completion Requirement**: Subagent must confirm repo cleanup and successful syntax/type checks.
+What they do:
+- `make backend-lint` → run Ruff only on changed Python files within the automated backend scope (`opti/`, `tests/unit/`, `tests/integration/`)
+- `make backend-lint-all` → `uv run ruff check opti tests` to expose the current repo-wide Ruff baseline/debt
+- `make backend-test` → default automated pytest path (`tests/manual` intentionally excluded)
+- `make backend-test-manual` → run pytest-collectable tests under `tests/manual/` only
+- `make backend-check` → practical backend gate: changed-scope lint + default automated backend tests; not proof that all historical backend debt is gone
+- `make frontend-lint` → ESLint verification only, non-mutating
+- `make frontend-typecheck` → `vue-tsc -b`
+- `make frontend-build` → production build check
+- `make frontend-check` → frontend lint + type-check + build
+- `make check` → backend + frontend aggregate local quality gate; still a practical local gate, not proof that all historical backend debt is cleared
+
+## Running the app locally
+
+### Backend
+
+Current backend entrypoint:
+
+```bash
+uv run uvicorn opti.app:app --reload
+```
+
+Equivalent `make` target:
+
+```bash
+make dev-backend
+```
+
+### Frontend
+
+```bash
+cd opti-frontend && npm run dev
+```
+
+Equivalent `make` target:
+
+```bash
+make dev-frontend
+```
+
+## Validation flow: focused → adjacent → aggregate
+
+Do not wait until the very end to run the first meaningful check.
+
+Preferred sequence for a task:
+
+1. **Focused validation**
+   - Run the smallest check that directly covers the changed area.
+   - Examples:
+     - `uv run python -m py_compile path/to/changed.py`
+     - `uv run pytest tests/unit/test_specific_area.py`
+     - `cd opti-frontend && npm run lint -- src/path/to/file.ts`
+     - `cd opti-frontend && npm run type-check`
+
+2. **Adjacent validation**
+   - Run neighboring tests/checks likely to catch contract breakage around the changed surface.
+   - Examples:
+     - related backend unit/integration test modules
+     - frontend lint across the app
+     - frontend build when UI behavior changed materially
+
+3. **Aggregate validation**
+   - Finish with the truthful repo-level check for the touched layer.
+   - Examples:
+     - `make backend-check`
+     - `make frontend-check`
+     - `make check` for cross-layer changes
+
+If aggregate validation fails, fix the regression and rerun the aggregate check.
+
+## Backend quality gate
+
+For backend changes, the minimum practical gate is:
+
+1. `uv run python -m py_compile ...` on changed Python files
+2. focused pytest for the touched area
+3. adjacent pytest where relevant
+4. `make backend-lint` for changed-file Ruff validation
+5. final aggregate backend check via:
+
+```bash
+make backend-check
+```
+
+Notes:
+- `make backend-check` is intentionally **not** a claim that repo-wide Ruff is green.
+- `make backend-lint` is changed-scope lint only; use `make backend-lint-all` when you need the repo-wide Ruff debt picture.
+- The repo still has historical backend debt; `make backend-check` and `make check` are practical local gates, not proof that the full backend baseline is clean.
+- The routine backend gate is therefore truthful and runnable now: changed-scope lint in the automated backend scope + default automated tests.
+
+## Frontend quality gate
+
+For frontend changes, the minimum practical gate is:
+
+1. focused check for touched files when useful
+2. `make frontend-lint`
+3. `make frontend-typecheck`
+4. `make frontend-build` for meaningful UI/frontend changes
+
+If frontend files changed in a meaningful way, the normal final check is:
+
+```bash
+make frontend-check
+```
+
+### Frontend lint behavior
+
+`npm run lint` is now a verification command.
+It must not rewrite files.
+
+If you intentionally want auto-fixes, use:
+
+```bash
+cd opti-frontend && npm run lint:fix
+```
+
+## Manual tests vs default automated tests
+
+`tests/manual/` is opt-in.
+Default automated pytest runs intentionally exclude manual tests via the repo pytest config.
+
+That means:
+
+```bash
+uv run pytest
+```
+
+runs the default automated suite, while:
+
+```bash
+uv run pytest --manual tests/manual
+```
+
+runs pytest-collectable manual tests explicitly.
+
+`make backend-test-manual` is only a thin wrapper around that pytest command. It covers pytest-collectable files under `tests/manual/`; it should not be read as a blanket claim that every possible manual artifact or script-style check is covered.
+
+Use manual tests for exploratory, long-running, or operator-driven flows that should not be part of the default local aggregate gate.
+
+## What this workflow intentionally does not do yet
+
+This first hygiene pass is deliberately bounded.
+It does **not**:
+- add CI
+- attempt repo-wide Ruff cleanup
+- introduce a large task runner surface
+- invent process rules that do not match the current repo reality
+
+The goal is a small, honest local workflow that helps day-to-day development immediately.

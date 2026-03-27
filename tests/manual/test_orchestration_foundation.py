@@ -1,3 +1,7 @@
+
+import pytest
+
+pytestmark = [pytest.mark.manual, pytest.mark.asyncio]
 #!/usr/bin/env python3
 """
 Manual test for orchestration engine foundation.

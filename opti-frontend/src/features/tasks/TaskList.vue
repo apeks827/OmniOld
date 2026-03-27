@@ -141,7 +141,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useTasksStore } from '@/stores/tasks';
 import type { Task } from '@/types/task';

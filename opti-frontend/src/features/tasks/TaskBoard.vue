@@ -188,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useTasksStore } from '@/stores/tasks';
 import { useLanguage } from '@/composables/useLanguage';

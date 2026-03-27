@@ -1,4 +1,8 @@
 
+import pytest
+
+pytestmark = [pytest.mark.manual, pytest.mark.asyncio]
+
 import asyncio
 import os
 import tempfile

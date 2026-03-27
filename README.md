@@ -90,17 +90,28 @@ See also: `docs/DEVELOPMENT_WORKFLOW.md` for mandatory workspace, environment, a
 ### Running Tests
 
 ```bash
-pytest
-pytest --cov=opti
+uv run pytest
+uv run pytest --cov=opti
+uv run pytest --manual tests/manual
 ```
+
+Notes:
+- Default pytest runs intentionally exclude `tests/manual/` unless `--manual` is supplied.
+- `uv run pytest --manual tests/manual` / `make backend-test-manual` cover pytest-collectable manual tests only.
 
 ### Linting
 
 ```bash
-ruff check opti/
-ruff format opti/
+make backend-lint
+make backend-lint-all
+uv run ruff format opti/
 mypy opti/
 ```
+
+Notes:
+- `make backend-lint` is changed-scope Ruff lint only.
+- `make backend-lint-all` exposes the current repo-wide Ruff debt picture.
+- `make backend-check` / `make check` are practical local gates, not proof that all historical backend debt is already resolved.
 
 ## Implementation Order
 

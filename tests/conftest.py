@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+from pathlib import Path
 from typing import AsyncGenerator, Generator
 from contextlib import asynccontextmanager
 
@@ -13,6 +14,26 @@ from httpx import AsyncClient, ASGITransport
 
 from opti.core.config import Settings
 from opti.core.db import Database
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add an opt-in switch for manual tests."""
+    parser.addoption(
+        "--manual",
+        action="store_true",
+        default=False,
+        help="include tests from tests/manual",
+    )
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool:
+    """Exclude tests/manual from default collection unless explicitly requested."""
+    if config.getoption("--manual"):
+        return False
+
+    manual_root = (Path(__file__).parent / "manual").resolve()
+    candidate = collection_path.resolve()
+    return candidate == manual_root or manual_root in candidate.parents
 
 
 @pytest.fixture(autouse=True)

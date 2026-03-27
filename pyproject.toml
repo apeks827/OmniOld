@@ -51,4 +51,7 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
+markers = [
+    "manual: opt-in tests excluded from the default automated pytest path",
+]
 addopts = "-v --cov=opti --cov-report=term-missing"

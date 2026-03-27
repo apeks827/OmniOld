@@ -355,7 +355,6 @@ import { useOrchestrationStore } from '@/stores/orchestration'
 import { useLanguage } from '@/composables/useLanguage'
 import type {
   OrchestrationRunSummary,
-  OrchestrationStatusType,
   OrchestrationStepDetailResponse,
 } from '@/types/orchestration'
 

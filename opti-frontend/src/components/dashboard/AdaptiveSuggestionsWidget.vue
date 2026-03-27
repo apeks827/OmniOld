@@ -238,10 +238,6 @@ const displayedTaskCandidates = computed(() => {
   return remaining > 0 ? suggestionsStore.pendingTaskCandidates.slice(0, remaining) : []
 })
 
-const totalPendingCount = computed(() =>
-  suggestionsStore.pendingAdaptationCandidates.length + suggestionsStore.pendingTaskCandidates.length
-)
-
 const processedCount = computed(() =>
   suggestionsStore.acceptedAdaptationCandidates.length + suggestionsStore.acceptedTaskCandidates.length
 )

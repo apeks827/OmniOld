@@ -1,5 +1,5 @@
 import type { ApiError } from '@/types/api';
-import type { CalendarSlot, CalendarSlotCreate, CalendarSlotUpdate, CalendarSlotListResponse, CalendarSlotResponse } from '@/types/calendar';
+import type { CalendarSlot, CalendarSlotCreate, CalendarSlotUpdate, CalendarSlotListResponse } from '@/types/calendar';
 import apiClient, { toApiError } from '@/api/client';
 
 /**
