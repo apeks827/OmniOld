@@ -23,9 +23,29 @@ PASS 1 delivered the minimal backend/operator foundation for Stage 11:
    - Includes bounded task, calendar, suggestion, and inbox-count data.
    - It is a summary surface, not a full operator workspace.
 
-4. **Explicit skeletal `POST /api/v1/operator/actions`**
-   - The endpoint exists and responds honestly as `not_implemented`.
-   - This pass does **not** claim action execution, deep-link resolution, or full workflow completion.
+4. **Bounded `POST /api/v1/operator/actions` MVP**
+   - The endpoint is implemented for a small explicit action set only:
+     - `task.complete`
+     - `inbox.discard`
+     - `suggestion.task_candidate.set_status` with `accepted|dismissed`
+     - `suggestion.adaptation_candidate.set_status` with `accepted|dismissed`
+   - Repeated execution is behaviorally idempotent at the domain level: responses converge to `applied` or `noop`.
+   - Suggestion acceptance may materialize real Opti state:
+     - task-candidate acceptance can create a real task;
+     - adaptation-candidate acceptance can create or update Opti calendar state when materializable.
+
+---
+
+## `operator/actions` caveats in this MVP
+
+Be explicit about the boundary:
+- **Not a generic action framework.** Only the four actions above are implemented.
+- **Not arbitrary task or calendar editing.** No broad patch/update/delete surface is exposed here.
+- **No inbox-to-task materialization in this pass.** `inbox.discard` exists; inbox promotion/triage flows do not.
+- **Suggestion acceptance may materialize real Opti state.** This endpoint is not read-only.
+- **Apple Calendar is not directly mutated by this endpoint.** Any adaptation acceptance affects Opti state; Apple Calendar projection remains a separate sync concern.
+- **Idempotency is behavioral, not request-key-based.** The contract is `applied` vs `noop`, not request deduplication keys on this endpoint.
+- **No separate operator-action audit log in this MVP.** Materialization linkage may be stored on domain entities/candidates, but there is no dedicated action ledger.
 
 ---
 
@@ -35,7 +55,9 @@ PASS 1 should **not** be described as completing Stage 11 as a whole.
 
 In particular, it does **not** mean:
 - the Telegram operator workflow is fully complete end-to-end;
-- operator actions are fully implemented;
+- a general-purpose operator action framework exists;
+- arbitrary task/calendar editing is supported through `operator/actions`;
+- inbox items can be materialized into tasks through this endpoint in this pass;
 - Apple Reminders runtime/docs cleanup is finished;
 - calendar projection semantics are finalized.
 
@@ -69,7 +91,9 @@ It is accurate to say:
 - operator capture is real and idempotent;
 - operator metadata persistence exists on inbox items;
 - `operator/today` is a truthful bounded summary;
-- `operator/actions` is intentionally only a skeleton.
+- `operator/actions` is implemented as a bounded MVP for explicit completion/discard/status-change flows only;
+- repeated action execution converges behaviorally via `applied`/`noop`;
+- accepted suggestions may materialize real Opti task/calendar state.
 
 PASS 1 alone should still not be described as the whole of Stage 11, but Stage 11 is now complete through PASS 3.
 
@@ -89,5 +113,4 @@ PASS 1 alone should still not be described as the whole of Stage 11, but Stage 1
 
 If you need a commit/status line for this pass, use:
 
-> Stage 11 PASS 1 is complete and QA-passed: operator metadata persistence, idempotent capture, truthful today summary, and explicit actions skeleton are in place. Later Stage 11 work is recorded separately: the reminders cleanup follow-up in PASS 2 and the projection semantics/sign-off completion in PASS 3.
-
+> Stage 11 PASS 1 is complete and QA-passed: operator metadata persistence, idempotent capture, truthful today summary, and a bounded `operator/actions` MVP are in place. Implemented actions are limited to task completion, inbox discard, and accepted/dismissed status changes for task/adaptation suggestions; this is not a generic action framework, and suggestion acceptance may materialize real Opti state. Later Stage 11 work is recorded separately in PASS 2 and PASS 3.

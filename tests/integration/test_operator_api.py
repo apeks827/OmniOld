@@ -8,8 +8,11 @@ import pytest
 from httpx import AsyncClient
 
 from opti.domains.calendar.repository import CalendarRepository
+from opti.domains.inbox.models import InboxItemStatus
 from opti.domains.inbox.repository import InboxRepository
 from opti.domains.suggestions.models import (
+    AdaptationActionSpec,
+    AdaptationActionType,
     AdaptationCandidate,
     BottleneckType,
     CandidateKind,
@@ -83,7 +86,10 @@ async def test_operator_capture_is_idempotent_by_source_ref(async_client: AsyncC
 
 
 @pytest.mark.asyncio
-async def test_operator_capture_persists_actor_metadata_in_dedicated_columns(async_client: AsyncClient, test_db):
+async def test_operator_capture_persists_actor_metadata_in_dedicated_columns(
+    async_client: AsyncClient,
+    test_db,
+):
     response = await async_client.post(
         "/api/v1/operator/capture",
         json={
@@ -112,7 +118,9 @@ async def test_operator_capture_persists_actor_metadata_in_dedicated_columns(asy
 
 
 @pytest.mark.asyncio
-async def test_operator_capture_is_idempotent_by_idempotency_key_without_source_ref(async_client: AsyncClient):
+async def test_operator_capture_is_idempotent_by_idempotency_key_without_source_ref(
+    async_client: AsyncClient,
+):
     payload = {
         "text": "Same logical operator request",
         "surface": "telegram",
@@ -129,7 +137,10 @@ async def test_operator_capture_is_idempotent_by_idempotency_key_without_source_
 
 
 @pytest.mark.asyncio
-async def test_operator_capture_concurrent_duplicates_converge_to_duplicate_response(async_client: AsyncClient, test_db):
+async def test_operator_capture_concurrent_duplicates_converge_to_duplicate_response(
+    async_client: AsyncClient,
+    test_db,
+):
     payload = {
         "text": "Concurrent duplicate operator request",
         "surface": "telegram",
@@ -246,7 +257,11 @@ async def test_operator_today_returns_compact_domain_summary(async_client: Async
     )
     older_capture = await async_client.post(
         "/api/v1/operator/capture",
-        json={"text": "Older inbox thing", "surface": "telegram", "source_ref": "telegram:message:100"},
+        json={
+            "text": "Older inbox thing",
+            "surface": "telegram",
+            "source_ref": "telegram:message:100",
+        },
     )
     assert today_capture.status_code == 202
     assert older_capture.status_code == 202
@@ -254,8 +269,16 @@ async def test_operator_today_returns_compact_domain_summary(async_client: Async
     inbox_repo = InboxRepository(test_db)
     today_item = await inbox_repo.get_item_by_id(today_capture.json()["inbox_item_id"])
     older_item = await inbox_repo.get_item_by_id(older_capture.json()["inbox_item_id"])
-    await inbox_repo.update_item(today_item.id, created_at="2026-03-27T08:00:00", updated_at="2026-03-27T08:00:00")
-    await inbox_repo.update_item(older_item.id, created_at="2026-03-26T08:00:00", updated_at="2026-03-26T08:00:00")
+    await inbox_repo.update_item(
+        today_item.id,
+        created_at="2026-03-27T08:00:00",
+        updated_at="2026-03-27T08:00:00",
+    )
+    await inbox_repo.update_item(
+        older_item.id,
+        created_at="2026-03-26T08:00:00",
+        updated_at="2026-03-26T08:00:00",
+    )
 
     response = await async_client.get("/api/v1/operator/today", params={"date": "2026-03-27"})
     assert response.status_code == 200
@@ -280,14 +303,357 @@ async def test_operator_today_rejects_malformed_date(async_client: AsyncClient):
     assert response.status_code == 422
 
 
+async def _seed_operator_review_candidates(test_db):
+    suggestions_repo = SuggestionsRepository(test_db)
+    task_repo = TaskRepository(test_db)
+
+    review = DailyReview(
+        id="operator-review-1",
+        date="2026-03-27",
+        summary_text="Operator action review",
+        primary_bottleneck=BottleneckType.CAPACITY_MISMATCH,
+    )
+    await suggestions_repo.create_daily_review(review)
+
+    source_task = await task_repo.create_task(
+        title="Overloaded task",
+        status=TaskStatus.PENDING,
+        priority=TaskPriority.HIGH,
+        due_date=datetime(2026, 3, 28, 12, 0, 0),
+    )
+
+    task_candidate = TaskCandidate(
+        id="operator-task-candidate-1",
+        review_id=review.id,
+        text="Prepare bounded operator action follow-up",
+        priority=TaskPriority.HIGH,
+        reason_summary="Suggested by review",
+        status=SuggestionStatus.PENDING,
+        estimated_duration_minutes=45,
+    )
+    await suggestions_repo.create_task_candidate(task_candidate)
+
+    action_spec = AdaptationActionSpec(
+        action_type=AdaptationActionType.CREATE_CALENDAR_SLOT,
+        payload={
+            "title": "Buffer block",
+            "description": "Protect focus after overload",
+            "start_time": "2026-03-28T14:00:00",
+            "end_time": "2026-03-28T15:00:00",
+            "location": None,
+            "all_day": False,
+        },
+    )
+    adaptation_candidate = AdaptationCandidate(
+        id="operator-adaptation-candidate-1",
+        review_id=review.id,
+        candidate_kind=CandidateKind.SCHEDULE_BUFFER,
+        target_ref=source_task.id,
+        proposed_change="Add a focus buffer",
+        reason_summary="Too many interruptions",
+        status=SuggestionStatus.PENDING,
+        action_spec=action_spec,
+    )
+    await suggestions_repo.create_adaptation_candidate(adaptation_candidate)
+
+    unsupported_adaptation_candidate = AdaptationCandidate(
+        id="operator-adaptation-candidate-unsupported",
+        review_id=review.id,
+        candidate_kind=CandidateKind.INCREASE_ENERGY,
+        target_ref=None,
+        proposed_change="Take more breaks",
+        reason_summary="Energy dips",
+        status=SuggestionStatus.PENDING,
+        action_spec=None,
+    )
+    await suggestions_repo.create_adaptation_candidate(unsupported_adaptation_candidate)
+
+    return {
+        "review_id": review.id,
+        "source_task_id": source_task.id,
+        "task_candidate_id": task_candidate.id,
+        "adaptation_candidate_id": adaptation_candidate.id,
+        "unsupported_adaptation_candidate_id": unsupported_adaptation_candidate.id,
+    }
+
+
 @pytest.mark.asyncio
-async def test_operator_actions_is_explicit_skeleton(async_client: AsyncClient):
+async def test_operator_actions_complete_task_happy_path(async_client: AsyncClient, test_db):
+    task_repo = TaskRepository(test_db)
+    task = await task_repo.create_task(
+        title="Complete me",
+        status=TaskStatus.PENDING,
+        priority=TaskPriority.MEDIUM,
+    )
+
+    response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={"action": "task.complete", "target_type": "task", "target_id": task.id},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is True
+    assert data["result"]["status"] == "applied"
+    assert data["result"]["entity_type"] == "task"
+    assert data["result"]["entity_id"] == task.id
+
+    reloaded = await task_repo.get_task_by_id(task.id)
+    assert reloaded.status == TaskStatus.COMPLETED
+    assert reloaded.completed_at is not None
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_complete_task_noop_when_already_completed(
+    async_client: AsyncClient,
+    test_db,
+):
+    task_repo = TaskRepository(test_db)
+    task = await task_repo.create_task(
+        title="Already complete",
+        status=TaskStatus.COMPLETED,
+        priority=TaskPriority.MEDIUM,
+    )
+
+    response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={"action": "task.complete", "target_type": "task", "target_id": task.id},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["result"]["status"] == "noop"
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_discard_inbox_item_happy_path_and_noop(
+    async_client: AsyncClient,
+    test_db,
+):
+    create_response = await async_client.post(
+        "/api/v1/operator/capture",
+        json={
+            "text": "Discard me",
+            "surface": "telegram",
+            "source_ref": "telegram:message:discard-1",
+        },
+    )
+    item_id = create_response.json()["inbox_item_id"]
+
+    first = await async_client.post(
+        "/api/v1/operator/actions",
+        json={"action": "inbox.discard", "target_type": "inbox_item", "target_id": item_id},
+    )
+    second = await async_client.post(
+        "/api/v1/operator/actions",
+        json={"action": "inbox.discard", "target_type": "inbox_item", "target_id": item_id},
+    )
+
+    assert first.status_code == 200
+    assert first.json()["result"]["status"] == "applied"
+    assert second.status_code == 200
+    assert second.json()["result"]["status"] == "noop"
+
+    inbox_repo = InboxRepository(test_db)
+    item = await inbox_repo.get_item_by_id(item_id)
+    assert item.status == InboxItemStatus.DISCARDED
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_accept_task_candidate_happy_path_and_noop(
+    async_client: AsyncClient,
+    test_db,
+):
+    seeded = await _seed_operator_review_candidates(test_db)
+
+    first = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.task_candidate.set_status",
+            "target_type": "task_candidate",
+            "target_id": seeded["task_candidate_id"],
+            "payload": {"status": "accepted"},
+        },
+    )
+    second = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.task_candidate.set_status",
+            "target_type": "task_candidate",
+            "target_id": seeded["task_candidate_id"],
+            "payload": {"status": "accepted"},
+        },
+    )
+
+    assert first.status_code == 200
+    assert first.json()["result"]["status"] == "applied"
+    assert first.json()["result"]["entity_type"] == "task"
+    assert first.json()["result"]["applied_result"]["task_created"] is True
+
+    assert second.status_code == 200
+    assert second.json()["result"]["status"] == "noop"
+    assert second.json()["result"]["applied_result"]["task_created"] is False
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_dismiss_task_candidate_happy_path_and_invalid_transition(
+    async_client: AsyncClient,
+    test_db,
+):
+    seeded = await _seed_operator_review_candidates(test_db)
+
+    dismiss_response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.task_candidate.set_status",
+            "target_type": "task_candidate",
+            "target_id": seeded["task_candidate_id"],
+            "payload": {"status": "dismissed"},
+        },
+    )
+    assert dismiss_response.status_code == 200
+    assert dismiss_response.json()["result"]["status"] == "applied"
+
+    conflict_response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.task_candidate.set_status",
+            "target_type": "task_candidate",
+            "target_id": seeded["task_candidate_id"],
+            "payload": {"status": "accepted"},
+        },
+    )
+    assert conflict_response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_accept_adaptation_candidate_happy_path_and_noop(
+    async_client: AsyncClient,
+    test_db,
+):
+    seeded = await _seed_operator_review_candidates(test_db)
+
+    first = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.adaptation_candidate.set_status",
+            "target_type": "adaptation_candidate",
+            "target_id": seeded["adaptation_candidate_id"],
+            "payload": {"status": "accepted"},
+        },
+    )
+    second = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.adaptation_candidate.set_status",
+            "target_type": "adaptation_candidate",
+            "target_id": seeded["adaptation_candidate_id"],
+            "payload": {"status": "accepted"},
+        },
+    )
+
+    assert first.status_code == 200
+    assert first.json()["result"]["status"] == "applied"
+    assert first.json()["result"]["entity_type"] == "calendar_slot"
+    assert first.json()["result"]["applied_result"]["mutation_applied"] is True
+
+    assert second.status_code == 200
+    assert second.json()["result"]["status"] == "noop"
+    assert second.json()["result"]["applied_result"]["mutation_applied"] is False
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_dismiss_adaptation_candidate_happy_path_and_invalid_transition(
+    async_client: AsyncClient,
+    test_db,
+):
+    seeded = await _seed_operator_review_candidates(test_db)
+
+    dismiss_response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.adaptation_candidate.set_status",
+            "target_type": "adaptation_candidate",
+            "target_id": seeded["adaptation_candidate_id"],
+            "payload": {"status": "dismissed"},
+        },
+    )
+    assert dismiss_response.status_code == 200
+    assert dismiss_response.json()["result"]["status"] == "applied"
+
+    conflict_response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.adaptation_candidate.set_status",
+            "target_type": "adaptation_candidate",
+            "target_id": seeded["adaptation_candidate_id"],
+            "payload": {"status": "accepted"},
+        },
+    )
+    assert conflict_response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_rejects_invalid_target_combination_with_400(
+    async_client: AsyncClient,
+):
+    response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={"action": "task.complete", "target_type": "inbox_item", "target_id": "x"},
+    )
+
+    assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_returns_404_for_missing_target(async_client: AsyncClient):
+    response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={"action": "task.complete", "target_type": "task", "target_id": "missing-task"},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_returns_409_for_non_materializable_adaptation_accept(
+    async_client: AsyncClient,
+    test_db,
+):
+    seeded = await _seed_operator_review_candidates(test_db)
+
+    response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.adaptation_candidate.set_status",
+            "target_type": "adaptation_candidate",
+            "target_id": seeded["unsupported_adaptation_candidate_id"],
+            "payload": {"status": "accepted"},
+        },
+    )
+
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_returns_422_for_malformed_payload(async_client: AsyncClient):
+    response = await async_client.post(
+        "/api/v1/operator/actions",
+        json={
+            "action": "suggestion.task_candidate.set_status",
+            "target_type": "task_candidate",
+            "target_id": "candidate-1",
+            "payload": {},
+        },
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_operator_actions_returns_422_for_unknown_action(async_client: AsyncClient):
     response = await async_client.post(
         "/api/v1/operator/actions",
         json={"action": "open_link", "target_type": "task", "target_id": "task-1"},
     )
-    assert response.status_code == 200
-    data = response.json()
-    assert data["accepted"] is False
-    assert data["status"] == "not_implemented"
-    assert "follow-up" in data["message"].lower()
+
+    assert response.status_code == 422

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, time, timedelta
-from typing import Any, Literal, Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
@@ -18,6 +18,11 @@ from opti.api.deps import (
 from opti.core.errors import ConflictError
 from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.inbox.service import InboxService
+from opti.domains.operator.actions import (
+    OperatorActionRequest,
+    OperatorActionResponse,
+    build_operator_action_service,
+)
 from opti.domains.suggestions.models import SuggestionStatus
 from opti.domains.suggestions.repository import SuggestionsRepository
 from opti.domains.tasks.models import TaskStatus
@@ -95,23 +100,8 @@ class OperatorInboxResponse(BaseModel):
     offset: int
 
 
-class OperatorActionRequest(BaseModel):
-    action: str
-    target_type: Optional[str] = None
-    target_id: Optional[str] = None
-    payload: dict[str, Any] = Field(default_factory=dict)
-
-
-class OperatorActionResponse(BaseModel):
-    accepted: bool
-    status: str
-    message: str
-
-
-
 def _start_of_day(target_date: date) -> datetime:
     return datetime.combine(target_date, time.min)
-
 
 
 def _end_of_day(target_date: date) -> datetime:
@@ -129,7 +119,11 @@ async def operator_capture(
 ):
     source_value = f"operator:{request.surface}"
 
-    def _duplicate_response(item_id: str, status_value: str, source: str) -> OperatorCaptureResponse:
+    def _duplicate_response(
+        item_id: str,
+        status_value: str,
+        source: str,
+    ) -> OperatorCaptureResponse:
         return OperatorCaptureResponse(
             inbox_item_id=item_id,
             status=status_value,
@@ -208,7 +202,8 @@ async def operator_today(
 
     tasks = await task_repo.list_tasks(limit=200, offset=0)
     day_tasks = [
-        task for task in tasks
+        task
+        for task in tasks
         if task.status != TaskStatus.COMPLETED
         and task.due_date is not None
         and start_of_day <= task.due_date < end_of_day
@@ -292,9 +287,10 @@ async def operator_today(
 
 
 @router.post("/actions", response_model=OperatorActionResponse)
-async def operator_actions(request: OperatorActionRequest):
-    return OperatorActionResponse(
-        accepted=False,
-        status="not_implemented",
-        message="Operator actions skeleton only in this pass; deep-link/open-link tokens and action execution remain for follow-up.",
-    )
+async def operator_actions(
+    request: OperatorActionRequest,
+    conn=Depends(get_db_connection),
+):
+    service = build_operator_action_service(conn)
+    result = await service.execute(request)
+    return OperatorActionResponse(result=result)
