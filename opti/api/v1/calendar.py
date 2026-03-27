@@ -7,13 +7,22 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from opti.api.deps import get_calendar_service
 from opti.domains.calendar.models import CalendarSlot
-from opti.domains.calendar.schemas import CalendarSlotCreate, CalendarSlotListResponse, CalendarSlotResponse, CalendarSlotUpdate
+from opti.domains.calendar.schemas import (
+    CalendarSlotCreate,
+    CalendarSlotListResponse,
+    CalendarSlotResponse,
+    CalendarSlotUpdate,
+)
 from opti.domains.calendar.service import CalendarService
 
 router = APIRouter(prefix="/calendar", tags=["calendar"])
 
 
 def _to_slot_response(slot: CalendarSlot) -> CalendarSlotResponse:
+    """Convert domain model to API response with source semantics."""
+    source = "apple" if slot.is_imported_from_apple else "opti"
+    read_only = slot.is_imported_from_apple
+
     return CalendarSlotResponse(
         id=slot.id,
         title=slot.title,
@@ -24,6 +33,10 @@ def _to_slot_response(slot: CalendarSlot) -> CalendarSlotResponse:
         all_day=slot.all_day,
         created_at=slot.created_at,
         updated_at=slot.updated_at,
+        source=source,
+        read_only=read_only,
+        sync_status=slot.sync_status,
+        sync_error=slot.sync_error,
     )
 
 
@@ -55,7 +68,7 @@ async def list_slots(
     """Get paginated list of calendar slots."""
     start_dt = datetime.fromisoformat(start_date) if start_date else None
     end_dt = datetime.fromisoformat(end_date) if end_date else None
-    
+
     slots, total = await service.get_slots(
         start_date=start_dt,
         end_date=end_dt,

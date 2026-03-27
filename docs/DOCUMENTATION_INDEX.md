@@ -30,7 +30,8 @@ New to Opti? Start here:
 - **Stage 11 status:**
   - `STAGE11_PASS1_STATUS.md` — truthful status for the bounded operator foundation and `/operator` Web Operator Inbox MVP
   - `STAGE11_PASS2_STATUS.md` — canonical PASS 2 cleanup/status note for the active Apple surface boundary
-  - `STAGE11_PASS3_STATUS.md` — canonical PASS 3 completion/status note for final Stage 11 sign-off, including web operator scope and Apple Calendar semantics
+  - `STAGE11_PASS3_STATUS.md` — canonical PASS 3 completion/status note for Apple Calendar projection semantics
+  - `STAGE11_PASS4_STATUS.md` — canonical PASS 4 completion/status note for Calendar View MVP, including single-day inspection-first surface, overlap semantics, and source/read-only truthfulness
 
 - **Stage 9 Observability:**
   - `STAGE9_OBSERVABILITY_ARCHITECTURE.md` — orchestration observability architecture
@@ -196,8 +197,9 @@ Focus on:
 5. `STAGE11_PASS1_STATUS.md`
 6. `STAGE11_PASS2_STATUS.md`
 7. `STAGE11_PASS3_STATUS.md`
-8. `apple_sync_setup.md` (calendar-only active Apple sync surface)
-9. `apple_sync_troubleshooting.md` (calendar-only active Apple sync diagnostics)
+8. `STAGE11_PASS4_STATUS.md`
+9. `apple_sync_setup.md` (calendar-only active Apple sync surface)
+10. `apple_sync_troubleshooting.md` (calendar-only active Apple sync diagnostics)
 
 ---
 
@@ -213,6 +215,7 @@ Focus on:
 - ✅ `UNIFIED_ERROR_STORAGE_QA_VERIFICATION_REPORT.md`
 - ✅ `ERROR_STORAGE_IMPLEMENTATION.md`
 - ✅ `PHASE9_DAILY_ORCHESTRATION.md`
+- ✅ `STAGE11_PASS4_STATUS.md`
 
 ### Needs Update
 

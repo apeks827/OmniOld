@@ -1,13 +1,13 @@
 """Calendar repository (SQL only)."""
 
-from datetime import datetime
-from typing import Optional, List, Any
 import uuid
+from datetime import datetime
+from typing import Any, List, Optional
 
 import aiosqlite
 
-from opti.domains.calendar.models import CalendarSlot
 from opti.core.errors import DatabaseError, NotFoundError
+from opti.domains.calendar.models import CalendarSlot
 
 
 def _to_db_sync_direction(value: Optional[str]) -> Optional[str]:
@@ -38,13 +38,17 @@ class CalendarRepository:
     def _row_to_slot(self, row: Any) -> CalendarSlot:
         """Helper to convert database row to CalendarSlot model."""
         # Map DB sync_direction back to domain values
-        db_sync_direction = row["sync_direction"] if "sync_direction" in row.keys() else "bidirectional"
+        db_sync_direction = (
+            row["sync_direction"]
+            if "sync_direction" in row.keys()
+            else "bidirectional"
+        )
         domain_sync_direction = db_sync_direction
         if db_sync_direction == "readonly":
             domain_sync_direction = "from_external"
         elif db_sync_direction == "writeonly":
             domain_sync_direction = "to_external"
-        
+
         return CalendarSlot(
             id=row["id"],
             title=row["title"],
@@ -57,7 +61,11 @@ class CalendarRepository:
             updated_at=_from_iso(row["updated_at"]),
             external_id=row["external_id"] if "external_id" in row.keys() else None,
             sync_status=row["sync_status"] if "sync_status" in row.keys() else "not_synced",
-            last_sync_at=_from_iso(row["last_sync_at"]) if "last_sync_at" in row.keys() and row["last_sync_at"] else None,
+            last_sync_at=(
+                _from_iso(row["last_sync_at"])
+                if "last_sync_at" in row.keys() and row["last_sync_at"]
+                else None
+            ),
             sync_error=row["sync_error"] if "sync_error" in row.keys() else None,
             sync_direction=domain_sync_direction,
         )
@@ -69,32 +77,34 @@ class CalendarRepository:
         limit: int = 100,
         offset: int = 0
     ) -> List[CalendarSlot]:
-        """Get list of calendar slots with optional date filtering."""
+        """Get list of calendar slots with optional date filtering using overlap semantics."""
         try:
             query = """
-                SELECT id, title, description, start_time, end_time, location, 
+                SELECT id, title, description, start_time, end_time, location,
                        all_day, created_at, updated_at, external_id, sync_status,
                        last_sync_at, sync_error, sync_direction
                 FROM calendar_slots
             """
             params = []
-            
+
+            # Use overlap semantics: event overlaps with [start_date, end_date) if:
+            # event.end_time > start_date AND event.start_time < end_date
             if start_date and end_date:
-                query += " WHERE start_time >= ? AND end_time <= ?"
+                query += " WHERE end_time > ? AND start_time < ?"
                 params.extend([_to_iso(start_date), _to_iso(end_date)])
             elif start_date:
-                query += " WHERE start_time >= ?"
+                query += " WHERE end_time > ?"
                 params.append(_to_iso(start_date))
             elif end_date:
-                query += " WHERE end_time <= ?"
+                query += " WHERE start_time < ?"
                 params.append(_to_iso(end_date))
-            
+
             query += " ORDER BY start_time ASC LIMIT ? OFFSET ?"
             params.extend([limit, offset])
-            
+
             cursor = await self.connection.execute(query, params)
             rows = await cursor.fetchall()
-            
+
             return [self._row_to_slot(row) for row in rows]
         except Exception as e:
             raise DatabaseError(f"Failed to list calendar slots: {e}")
@@ -104,21 +114,23 @@ class CalendarRepository:
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None
     ) -> int:
-        """Count calendar slots with optional date filtering."""
+        """Count calendar slots with optional date filtering using overlap semantics."""
         try:
             query = "SELECT COUNT(*) FROM calendar_slots"
             params = []
-            
+
+            # Use overlap semantics: event overlaps with [start_date, end_date) if:
+            # event.end_time > start_date AND event.start_time < end_date
             if start_date and end_date:
-                query += " WHERE start_time >= ? AND end_time <= ?"
+                query += " WHERE end_time > ? AND start_time < ?"
                 params.extend([_to_iso(start_date), _to_iso(end_date)])
             elif start_date:
-                query += " WHERE start_time >= ?"
+                query += " WHERE end_time > ?"
                 params.append(_to_iso(start_date))
             elif end_date:
-                query += " WHERE end_time <= ?"
+                query += " WHERE start_time < ?"
                 params.append(_to_iso(end_date))
-            
+
             cursor = await self.connection.execute(query, params)
             result = await cursor.fetchone()
             return result[0]
@@ -129,7 +141,7 @@ class CalendarRepository:
         """Get calendar slot by ID."""
         try:
             query = """
-                SELECT id, title, description, start_time, end_time, location, 
+                SELECT id, title, description, start_time, end_time, location,
                        all_day, created_at, updated_at, external_id, sync_status,
                        last_sync_at, sync_error, sync_direction
                 FROM calendar_slots
@@ -137,10 +149,10 @@ class CalendarRepository:
             """
             cursor = await self.connection.execute(query, (slot_id,))
             row = await cursor.fetchone()
-            
+
             if not row:
-                raise NotFoundError(f"Calendar slot not found", {"slot_id": slot_id})
-            
+                raise NotFoundError("Calendar slot not found", {"slot_id": slot_id})
+
             return self._row_to_slot(row)
         except NotFoundError:
             raise
@@ -162,7 +174,7 @@ class CalendarRepository:
         try:
             slot_id = str(uuid.uuid4())
             now = _to_iso(datetime.now())
-            
+
             query = """
                 INSERT INTO calendar_slots (
                     id, title, description, start_time, end_time, location, all_day,
@@ -170,7 +182,7 @@ class CalendarRepository:
                     sync_error, sync_direction
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id, title, description, start_time, end_time, location, all_day, 
+                RETURNING id, title, description, start_time, end_time, location, all_day,
                           created_at, updated_at, external_id, sync_status, last_sync_at,
                           sync_error, sync_direction
             """
@@ -190,12 +202,12 @@ class CalendarRepository:
                 None,
                 _to_db_sync_direction('to_external')
             ]
-            
+
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
             if commit:
                 await self.connection.commit()
-            
+
             return self._row_to_slot(row)
         except Exception as e:
             raise DatabaseError(f"Failed to create calendar slot: {e}")
@@ -205,7 +217,7 @@ class CalendarRepository:
         try:
             updates = []
             params = []
-            
+
             for field, value in kwargs.items():
                 if value is not None:
                     if field in ["start_time", "end_time"] and isinstance(value, datetime):
@@ -220,30 +232,30 @@ class CalendarRepository:
                     else:
                         updates.append(f"{field} = ?")
                         params.append(value)
-            
+
             if not updates:
                 return await self.get_slot_by_id(slot_id)
-            
+
             updates.append("updated_at = ?")
             params.append(_to_iso(datetime.now()))
             params.append(slot_id)
-            
+
             query = f"""
-                UPDATE calendar_slots 
-                SET {', '.join(updates)} 
+                UPDATE calendar_slots
+                SET {', '.join(updates)}
                 WHERE id = ?
-                RETURNING id, title, description, start_time, end_time, location, all_day, 
+                RETURNING id, title, description, start_time, end_time, location, all_day,
                           created_at, updated_at, external_id, sync_status, last_sync_at,
                           sync_error, sync_direction
             """
-            
+
             cursor = await self.connection.execute(query, params)
             row = await cursor.fetchone()
             await self.connection.commit()
-            
+
             if not row:
-                raise NotFoundError(f"Calendar slot not found", {"slot_id": slot_id})
-            
+                raise NotFoundError("Calendar slot not found", {"slot_id": slot_id})
+
             return self._row_to_slot(row)
         except NotFoundError:
             raise
@@ -256,9 +268,9 @@ class CalendarRepository:
             query = "DELETE FROM calendar_slots WHERE id = ?"
             cursor = await self.connection.execute(query, (slot_id,))
             await self.connection.commit()
-            
+
             if cursor.rowcount == 0:
-                raise NotFoundError(f"Calendar slot not found", {"slot_id": slot_id})
+                raise NotFoundError("Calendar slot not found", {"slot_id": slot_id})
         except NotFoundError:
             raise
         except Exception as e:
@@ -268,7 +280,7 @@ class CalendarRepository:
         """Get calendar slot by external ID."""
         try:
             query = """
-                SELECT id, title, description, start_time, end_time, location, 
+                SELECT id, title, description, start_time, end_time, location,
                        all_day, created_at, updated_at, external_id, sync_status,
                        last_sync_at, sync_error, sync_direction
                 FROM calendar_slots
@@ -299,7 +311,7 @@ class CalendarRepository:
             }
             if last_sync_at:
                 updates["last_sync_at"] = _to_iso(last_sync_at)
-            
+
             return await self.update_slot(slot_id, **updates)
         except Exception as e:
             raise DatabaseError(f"Failed to update sync status: {e}")

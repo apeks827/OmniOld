@@ -2,20 +2,21 @@
 
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CalendarSlotBase(BaseModel):
     """Base calendar slot schema."""
     title: str = Field(
-        ..., 
-        min_length=1, 
+        ...,
+        min_length=1,
         max_length=200,
         description="Slot title (1-200 characters)",
         examples=["Team meeting", "Doctor appointment", "Gym session"]
     )
     description: Optional[str] = Field(
-        None, 
+        None,
         max_length=2000,
         description="Optional slot description (up to 2000 characters)",
         examples=["Weekly team sync to discuss project progress", "Annual physical checkup"]
@@ -51,14 +52,14 @@ class CalendarSlotCreate(CalendarSlotBase):
 class CalendarSlotUpdate(BaseModel):
     """Schema for updating a calendar slot."""
     title: Optional[str] = Field(
-        None, 
-        min_length=1, 
+        None,
+        min_length=1,
         max_length=200,
         description="Updated slot title (1-200 characters)",
         examples=["Updated meeting title"]
     )
     description: Optional[str] = Field(
-        None, 
+        None,
         max_length=2000,
         description="Updated slot description (up to 2000 characters)",
         examples=["Updated description with agenda"]
@@ -102,6 +103,29 @@ class CalendarSlotResponse(CalendarSlotBase):
         ...,
         description="Slot last update timestamp in ISO 8601 format",
         examples=["2024-12-31T10:00:00"]
+    )
+    source: str = Field(
+        default="opti",
+        description=(
+            "Source of the calendar slot: 'opti' for Opti-owned, "
+            "'apple' for imported from Apple Calendar"
+        ),
+        examples=["opti", "apple"]
+    )
+    read_only: bool = Field(
+        default=False,
+        description="Whether this slot is read-only (true for imported Apple Calendar events)",
+        examples=[False, True]
+    )
+    sync_status: Optional[str] = Field(
+        default=None,
+        description="Sync status if applicable: 'not_synced', 'pending', 'synced', 'failed'",
+        examples=["synced", "pending", "failed"]
+    )
+    sync_error: Optional[str] = Field(
+        default=None,
+        description="Sync error message if sync failed",
+        examples=[None, "Connection timeout"]
     )
 
     model_config = ConfigDict(from_attributes=True)

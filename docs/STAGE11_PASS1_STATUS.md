@@ -2,7 +2,8 @@
 
 **Last Updated:** 2026-03-27  
 **Status:** ✅ PASS 1 complete and QA-passed  
-**Stage 11 overall:** ✅ complete through PASS 3
+**Stage 11 overall:** ✅ complete through PASS 4
+**Note:** Calendar View MVP follow-up is recorded in PASS 4.
 
 ---
 
@@ -114,9 +115,15 @@ The Apple Reminders runtime/docs cleanup that was deferred from PASS 1 is record
 
 ## PASS 3 follow-up
 
-Calendar projection semantics and final Stage 11 sign-off are recorded in:
+Calendar projection semantics are recorded in:
 
 - `docs/STAGE11_PASS3_STATUS.md`
+
+## PASS 4 follow-up
+
+Calendar View MVP is recorded in:
+
+- `docs/STAGE11_PASS4_STATUS.md`
 
 PASS 1 remains the operator-foundation + web MVP status note.
 

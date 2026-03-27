@@ -2,7 +2,8 @@
 
 **Last Updated:** 2026-03-27  
 **Status:** ✅ PASS 3 complete  
-**Stage 11 overall:** ✅ complete
+**Stage 11 overall:** ✅ complete through PASS 4
+**Note:** Calendar View MVP follow-up is recorded in PASS 4.
 
 ---
 
@@ -51,6 +52,16 @@ Projection cleanup is limited to Opti-owned exported events in the configured sy
 
 ---
 
+## PASS 4 follow-up
+
+Calendar View MVP is now recorded as completed in:
+
+- `docs/STAGE11_PASS4_STATUS.md`
+
+PASS 3 remains the authoritative note for Apple Calendar projection semantics. PASS 4 is the completion note for the Calendar View MVP slice.
+
+---
+
 ## Related docs
 
 - `docs/STAGE11_PASS1_STATUS.md`
@@ -66,4 +77,4 @@ Projection cleanup is limited to Opti-owned exported events in the configured sy
 
 If you need a sign-off line for Stage 11, use:
 
-> Stage 11 is complete through PASS 3: the bounded operator foundation is in place, the `/operator` Web Operator Inbox MVP now exists over `/api/v1/operator/*`, operator inbox list/count is truly operator-scoped rather than generic inbox leakage, Apple-surface cleanup is done, and Apple Calendar semantics are now explicit. Implemented operator actions remain limited to task completion, inbox discard, and accepted/dismissed status changes on task/adaptation suggestions only — not a generic action framework or admin panel. Apple Calendar remains outbound projection only for Opti-owned plan blocks; imported Apple events remain external/read-only; and Opti projection is rebuilt by day via delete/recreate with empty-day cleanup limited to Opti-owned exported events inside the sync window.
+> Stage 11 is complete through PASS 4: the bounded operator foundation is in place, the `/operator` Web Operator Inbox MVP now exists over `/api/v1/operator/*`, operator inbox list/count is truly operator-scoped rather than generic inbox leakage, Apple-surface cleanup is done, Apple Calendar semantics are now explicit, and the Calendar View MVP is complete with single-day inspection-first surface, overlap semantics, and source/read-only truthfulness. Implemented operator actions remain limited to task completion, inbox discard, and accepted/dismissed status changes on task/adaptation suggestions only — not a generic action framework or admin panel. Apple Calendar remains outbound projection only for Opti-owned plan blocks; imported Apple events remain external/read-only; and Opti projection is rebuilt by day via delete/recreate with empty-day cleanup limited to Opti-owned exported events inside the sync window. Calendar View MVP provides overlap-aware rendering, truthful source/read-only metadata, and inspection-first editing with Opti slots editable via explicit action.

@@ -80,8 +80,20 @@ const deepLinkNotice = computed(() => {
 const fetchLoading = computed(() => calendarStore.loading && calendarStore.activeOperation === 'fetch');
 const fetchError = computed(() => calendarStore.activeOperation === 'fetch' ? calendarStore.error : null);
 const selectedDaySlots = computed(() => {
-  return calendarStore.slots.filter(slot => toDateKey(slot.start_time) === selectedDate.value);
+  return calendarStore.slots;
 });
+
+const getDayRange = (dateKey: string) => {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const start = new Date(year, month - 1, day, 0, 0, 0, 0);
+  const end = new Date(year, month - 1, day + 1, 0, 0, 0, 0);
+  return { start: start.toISOString(), end: end.toISOString() };
+};
+
+const fetchSelectedDay = async () => {
+  const { start, end } = getDayRange(selectedDate.value);
+  await calendarStore.fetchSlots(start, end);
+};
 
 const selectSlot = async (slotId: string) => {
   pageNotice.value = null;
@@ -121,9 +133,7 @@ const handleDeleted = ({ slotId, status }: { slotId: string; status: 'deleted' |
 };
 
 const loadCalendarState = async () => {
-  if (!calendarStore.hasSlots) {
-    await calendarStore.fetchSlots();
-  }
+  await fetchSelectedDay();
 
   if (deepLinkedSlotId.value) {
     await calendarStore.fetchSlotById(deepLinkedSlotId.value);
@@ -133,6 +143,13 @@ const loadCalendarState = async () => {
     selectedDate.value = toDateKey(calendarStore.currentSlot.start_time);
   }
 };
+
+watch(
+  selectedDate,
+  async () => {
+    await fetchSelectedDay();
+  }
+);
 
 watch(
   () => route.query.slot,

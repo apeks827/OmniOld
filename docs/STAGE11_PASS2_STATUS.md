@@ -2,7 +2,8 @@
 
 **Last Updated:** 2026-03-27  
 **Status:** ✅ PASS 2 complete  
-**Stage 11 overall:** ✅ complete through PASS 3
+**Stage 11 overall:** ✅ complete through PASS 4
+**Note:** Calendar View MVP follow-up is recorded in PASS 4.
 
 ---
 
@@ -41,7 +42,13 @@ Calendar projection semantics are now recorded as completed in:
 
 - `docs/STAGE11_PASS3_STATUS.md`
 
-PASS 2 remains the cleanup/status note for removing Apple Reminders from the active surface. PASS 3 is the authoritative completion note for Apple Calendar projection semantics.
+## PASS 4 follow-up
+
+Calendar View MVP is now recorded as completed in:
+
+- `docs/STAGE11_PASS4_STATUS.md`
+
+PASS 2 remains the cleanup/status note for removing Apple Reminders from the active surface. PASS 3 is the authoritative completion note for Apple Calendar projection semantics. PASS 4 is the completion note for Calendar View MVP.
 
 ---
 

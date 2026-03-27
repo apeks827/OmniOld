@@ -1,11 +1,11 @@
 """Calendar service (business rules only)."""
 
 from datetime import datetime
-from typing import Optional, List
+from typing import List, Optional
 
+from opti.core.errors import ConflictError, ValidationError
 from opti.domains.calendar.models import CalendarSlot
 from opti.domains.calendar.repository import CalendarRepository
-from opti.core.errors import NotFoundError, ValidationError, ConflictError
 
 
 class CalendarService:
@@ -29,10 +29,10 @@ class CalendarService:
         """Get calendar slots and total count."""
         if start_date and end_date:
             self._validate_time_range(start_date, end_date)
-            
+
         slots = await self.repository.list_slots(start_date, end_date, limit, offset)
         total = await self.repository.count_slots(start_date, end_date)
-        
+
         return slots, total
 
     async def get_slot(self, slot_id: str) -> CalendarSlot:
@@ -52,7 +52,7 @@ class CalendarService:
     ) -> CalendarSlot:
         """Create a new calendar slot."""
         self._validate_time_range(start_time, end_time)
-        
+
         return await self.repository.create_slot(
             title=title.strip(),
             start_time=start_time,
@@ -82,30 +82,30 @@ class CalendarService:
                 "Imported Apple Calendar slots are read-only",
                 {"slot_id": slot_id, "sync_direction": slot.sync_direction}
             )
-        
+
         new_start = start_time if start_time is not None else slot.start_time
         new_end = end_time if end_time is not None else slot.end_time
-        
+
         # Validate new time range if either changed
         if start_time is not None or end_time is not None:
             self._validate_time_range(new_start, new_end)
-        
+
         updates = {}
         if title is not None:
             updates["title"] = title.strip()
-            
+
         if description is not None:
             updates["description"] = description.strip() if description else None
-            
+
         if location is not None:
             updates["location"] = location.strip() if location else None
-            
+
         if start_time is not None:
             updates["start_time"] = start_time
-            
+
         if end_time is not None:
             updates["end_time"] = end_time
-            
+
         if all_day is not None:
             updates["all_day"] = all_day
 
@@ -119,17 +119,17 @@ class CalendarService:
             updates["last_sync_at"] = None
             if "sync_direction" not in updates:
                 updates["sync_direction"] = slot.sync_direction or "to_external"
-            
+
         return await self.repository.update_slot(slot_id, **updates)
 
     async def delete_slot(self, slot_id: str) -> None:
         """Delete calendar slot by ID."""
         slot = await self.repository.get_slot_by_id(slot_id)
-        
+
         if slot.is_imported_from_apple:
             raise ConflictError(
                 "Imported Apple Calendar slots are read-only and cannot be deleted",
                 {"slot_id": slot_id, "sync_direction": slot.sync_direction}
             )
-        
+
         await self.repository.delete_slot(slot_id)

@@ -38,10 +38,20 @@
         </div>
       </div>
 
-      <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600 space-y-1">
-        <div>{{ t.calendar.dragToReschedule }}</div>
-        <div class="text-xs text-gray-500">{{ t.calendar.dragBottomEdgeToResize }}</div>
-        <div class="text-xs text-gray-500">{{ t.calendar.allDayNotDraggable }}</div>
+      <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="font-medium">{{ t.calendar.sources }}</span>
+          <div class="flex items-center gap-3 text-xs">
+            <span class="flex items-center gap-1">
+              <span class="inline-block w-3 h-3 rounded bg-blue-500"></span>
+              <span>Opti ({{ optiSlotsCount }})</span>
+            </span>
+            <span class="flex items-center gap-1">
+              <span class="inline-block w-3 h-3 rounded bg-purple-500"></span>
+              <span>Apple ({{ appleSlotsCount }})</span>
+            </span>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -86,14 +96,19 @@
             :key="slot.id"
             type="button"
             class="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm transition-colors cursor-pointer"
-            :class="slot.id === selectedSlotId
-              ? 'border-blue-300 bg-blue-50 text-blue-700'
-              : 'border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100'"
-            :title="t.calendar.allDayNotDraggable"
+            :class="[
+              slot.id === selectedSlotId
+                ? 'border-blue-300 bg-blue-50 text-blue-700'
+                : slot.source === 'apple'
+                ? 'border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100'
+                : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+            ]"
+            :title="slot.source === 'apple' ? t.calendar.appleReadOnly : ''"
             @click="$emit('select', slot.id)"
           >
             <span class="truncate max-w-[16rem]">{{ slot.title }}</span>
             <span v-if="slot.location" class="text-xs opacity-75">• {{ slot.location }}</span>
+            <span v-if="slot.source === 'apple'" class="text-xs opacity-60">(Apple)</span>
           </button>
         </div>
 
@@ -154,7 +169,12 @@
                 >
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                      <div class="text-sm font-semibold truncate">{{ layout.title }}</div>
+                      <div class="flex items-center gap-2">
+                        <div class="text-sm font-semibold truncate">{{ layout.title }}</div>
+                        <span v-if="layout.source === 'apple'" class="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-purple-200 text-purple-700">
+                          Apple
+                        </span>
+                      </div>
                       <div class="mt-1 text-xs opacity-80">
                         {{ formatTimeRange(layout.start_time, layout.end_time) }}
                       </div>
@@ -240,17 +260,33 @@ const hoverIsResizeZone = ref(false);
 const hours = Array.from({ length: 24 }, (_, index) => index);
 
 const selectedDaySlots = computed(() => {
-  return props.slots.filter(slot => toDateKey(slot.start_time) === props.selectedDate);
+  return props.slots.filter(slot => isSlotOverlappingDay(slot, props.selectedDate));
+});
+
+const optiSlotsCount = computed(() => {
+  return selectedDaySlots.value.filter(slot => slot.source !== 'apple').length;
+});
+
+const appleSlotsCount = computed(() => {
+  return selectedDaySlots.value.filter(slot => slot.source === 'apple').length;
 });
 
 const allDaySlots = computed(() => selectedDaySlots.value.filter(slot => slot.all_day));
 
 const timedLayouts = computed<TimelineLayout[]>(() => {
+  const dayBounds = getDayBounds(props.selectedDate);
+
   const timedSlots = selectedDaySlots.value
     .filter(slot => !slot.all_day)
     .map(slot => {
-      const startMinutes = clampMinutes(getMinutesSinceStartOfDay(slot.start_time));
-      const endMinutes = clampMinutes(Math.max(startMinutes + 15, getMinutesSinceStartOfDay(slot.end_time)));
+      const slotStart = new Date(slot.start_time);
+      const slotEnd = new Date(slot.end_time);
+
+      const actualStart = new Date(Math.max(slotStart.getTime(), dayBounds.start.getTime()));
+      const actualEnd = new Date(Math.min(slotEnd.getTime(), dayBounds.end.getTime()));
+
+      const startMinutes = clampMinutes(getMinutesFromDayStart(actualStart, dayBounds.start));
+      const endMinutes = clampMinutes(Math.max(startMinutes + 15, getMinutesFromDayStart(actualEnd, dayBounds.start)));
       const durationMinutes = Math.max(15, endMinutes - startMinutes);
 
       return {
@@ -332,10 +368,17 @@ function getCardClasses(layout: TimelineLayout) {
   const isSelected = props.selectedSlotId === layout.id;
   const isOverlapping = overlappingSlotIds.value.includes(layout.id);
   const isHovered = hoverSlotId.value === layout.id;
-  const showResizeCursor = isHovered && hoverIsResizeZone.value && !isDragging && !isResizing;
+  const isApple = layout.source === 'apple';
+  const showResizeCursor = isHovered && hoverIsResizeZone.value && !isDragging && !isResizing && !isApple;
 
   return [
-    isSelected ? 'border-blue-300 bg-blue-50 text-blue-900' : 'border-blue-200 bg-blue-100/80 text-blue-900 hover:bg-blue-100',
+    isApple
+      ? isSelected
+        ? 'border-purple-300 bg-purple-50 text-purple-900'
+        : 'border-purple-200 bg-purple-100/80 text-purple-900 hover:bg-purple-100'
+      : isSelected
+      ? 'border-blue-300 bg-blue-50 text-blue-900'
+      : 'border-blue-200 bg-blue-100/80 text-blue-900 hover:bg-blue-100',
     isDragging
       ? dragOutsideDay.value
         ? 'z-30 cursor-not-allowed shadow-lg opacity-95 border-red-300 bg-red-50 text-red-900'
@@ -346,6 +389,8 @@ function getCardClasses(layout: TimelineLayout) {
         : 'z-30 cursor-ns-resize shadow-lg opacity-95'
       : showResizeCursor
       ? 'cursor-ns-resize'
+      : isApple
+      ? 'cursor-pointer'
       : 'cursor-grab hover:shadow-md',
     !isDragging && !isResizing && isOverlapping ? 'border-amber-300 bg-amber-50 text-amber-900' : ''
   ].join(' ');
@@ -432,6 +477,12 @@ function handleCardMouseLeave(layout: TimelineLayout) {
 
 function handleCardMouseDown(event: MouseEvent, layout: TimelineLayout) {
   if (event.button !== 0 || calendarStore.isDragUpdating) {
+    return;
+  }
+
+  // Apple Calendar events are read-only, no drag/resize
+  if (layout.source === 'apple' || layout.read_only) {
+    emit('select', layout.id);
     return;
   }
 
@@ -712,17 +763,32 @@ onBeforeUnmount(() => {
   resetInteractionState();
 });
 
-function toDateKey(value: string) {
-  const date = new Date(value);
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
+function isSlotOverlappingDay(slot: CalendarSlot, dateKey: string) {
+  // Parse the selected date range (entire day)
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const selectedStart = new Date(year, month - 1, day, 0, 0, 0, 0);
+  const selectedEnd = new Date(year, month - 1, day + 1, 0, 0, 0, 0);
+
+  // Parse the slot's start and end times
+  const slotStart = new Date(slot.start_time);
+  const slotEnd = new Date(slot.end_time);
+
+  // Check if there's an overlap between the slot and the selected day
+  // Two intervals [a_start, a_end] and [b_start, b_end] overlap if:
+  // a_start < b_end AND b_start < a_end
+  return slotStart < selectedEnd && selectedStart < slotEnd;
 }
 
-function getMinutesSinceStartOfDay(value: string) {
-  const date = new Date(value);
-  return date.getHours() * 60 + date.getMinutes();
+function getDayBounds(dateKey: string) {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const start = new Date(year, month - 1, day, 0, 0, 0, 0);
+  const end = new Date(year, month - 1, day + 1, 0, 0, 0, 0);
+  return { start, end };
+}
+
+function getMinutesFromDayStart(timestamp: Date, dayStart: Date) {
+  const diffMs = timestamp.getTime() - dayStart.getTime();
+  return Math.floor(diffMs / 60000);
 }
 
 function clampMinutes(value: number, min = 0, max = DAY_MINUTES) {

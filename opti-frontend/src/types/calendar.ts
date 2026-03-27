@@ -11,6 +11,10 @@ export interface CalendarSlot {
   all_day: boolean;
   created_at: string;
   updated_at: string;
+  source?: string;
+  read_only?: boolean;
+  sync_status?: string | null;
+  sync_error?: string | null;
 }
 
 /**

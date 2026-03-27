@@ -194,7 +194,14 @@ export const en: Translations = {
     allDayEvents: 'All-day events',
     allDayNotDraggable: 'All-day events can\'t be dragged',
     cannotDragOutsideDay: 'Can\'t move event outside the current day',
-    overlapWarning: 'Warning: event overlaps another one'
+    overlapWarning: 'Warning: event overlaps another one',
+    sources: 'Sources',
+    appleReadOnly: 'Read-only Apple Calendar event',
+    appleReadOnlyExplanation: 'This event was imported from Apple Calendar for visual context. Edit it in the source calendar if needed.',
+    slotDetails: 'Event Details',
+    selectSlotToInspect: 'Select an event to inspect its details',
+    editButton: 'Edit Event',
+    syncStatus: 'Sync Status'
   },
   suggestions: {
     title: 'Adaptive Suggestions',

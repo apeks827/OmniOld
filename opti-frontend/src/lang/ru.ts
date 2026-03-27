@@ -192,7 +192,14 @@ export const ru = {
     allDayEvents: "События на весь день",
     allDayNotDraggable: "События на весь день нельзя перетаскивать",
     cannotDragOutsideDay: "Нельзя переместить событие за пределы текущего дня",
-    overlapWarning: "Внимание: событие пересекается с другим"
+    overlapWarning: "Внимание: событие пересекается с другим",
+    sources: "Источники",
+    appleReadOnly: "Событие Apple Calendar только для чтения",
+    appleReadOnlyExplanation: "Это событие импортировано из Apple Calendar для визуального контекста. При необходимости редактируйте его в исходном календаре.",
+    slotDetails: "Детали события",
+    selectSlotToInspect: "Выберите событие, чтобы посмотреть детали",
+    editButton: "Редактировать событие",
+    syncStatus: "Статус синхронизации"
   },
   suggestions: {
     title: "Адаптивные рекомендации",
