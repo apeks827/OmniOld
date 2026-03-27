@@ -69,14 +69,26 @@ class SyncService:
         enabled: bool = True,
     ) -> Dict[str, Any]:
         """Configure Apple Calendar sync."""
-        # Validate credentials by attempting connection
+        # Validate credentials and selected calendar by attempting connection
         client = self._create_caldav_client(username, password)
         try:
             client.connect()
             calendars = client.list_calendars()
-            client.disconnect()
+            if not any(cal.get("name") == calendar_name for cal in calendars):
+                raise ValidationError(
+                    f"Calendar '{calendar_name}' not found",
+                    {
+                        "calendar_name": calendar_name,
+                        "available_calendars": [cal.get("name") for cal in calendars],
+                    },
+                )
         except ValidationError as e:
             raise ValidationError(f"Failed to validate credentials: {e.message}")
+        finally:
+            try:
+                client.disconnect()
+            except Exception:
+                pass
 
         # Encrypt and store config
         config_data = {
@@ -115,13 +127,20 @@ class SyncService:
         enabled: bool = True,
     ) -> Dict[str, Any]:
         """Configure Apple Reminders sync."""
-        # Validate credentials
+        # Validate credentials and selected reminders list
         client = self._create_caldav_client(username, password)
         try:
             client.connect()
-            client.disconnect()
+            client.fetch_reminders(reminders_list)
         except ValidationError as e:
             raise ValidationError(f"Failed to validate credentials: {e.message}")
+        except Exception as e:
+            raise ValidationError("Failed to validate credentials: reminders list validation failed", {"error": str(e)})
+        finally:
+            try:
+                client.disconnect()
+            except Exception:
+                pass
 
         # Encrypt and store config
         config_data = {
@@ -262,8 +281,8 @@ class SyncService:
                     if slot.sync_direction == 'from_external':
                         continue
                     
-                    # Skip already synced slots
-                    if slot.sync_status == 'synced' and slot.external_id:
+                    # Skip already-synced exported slots unless a local edit marked them pending/failed.
+                    if slot.external_id and slot.sync_status not in {'pending', 'failed', 'not_synced'}:
                         continue
                     
                     # Create or update in Apple Calendar

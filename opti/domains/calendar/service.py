@@ -111,6 +111,14 @@ class CalendarService:
 
         if not updates:
             return slot
+
+        # Local edits to Opti-owned Apple-backed slots should be exported on next sync.
+        if slot.external_id and not slot.is_imported_from_apple:
+            updates["sync_status"] = "pending"
+            updates["sync_error"] = None
+            updates["last_sync_at"] = None
+            if "sync_direction" not in updates:
+                updates["sync_direction"] = slot.sync_direction or "bidirectional"
             
         return await self.repository.update_slot(slot_id, **updates)
 
