@@ -180,6 +180,34 @@ async def test_operator_capture_concurrent_duplicates_converge_to_duplicate_resp
 
 
 @pytest.mark.asyncio
+async def test_operator_inbox_lists_only_operator_origin_items(async_client: AsyncClient, test_db):
+    operator_capture = await async_client.post(
+        "/api/v1/operator/capture",
+        json={
+            "text": "Operator-origin item",
+            "surface": "telegram",
+            "source_ref": "telegram:message:operator-only",
+        },
+    )
+    assert operator_capture.status_code == 202
+
+    inbox_repo = InboxRepository(test_db)
+    await inbox_repo.create_item(
+        text="Generic inbox item should not leak",
+        source="web_ui_capture",
+    )
+
+    response = await async_client.get("/api/v1/operator/inbox")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["id"] == operator_capture.json()["inbox_item_id"]
+    assert data["items"][0]["source"] == "operator:telegram"
+
+
+@pytest.mark.asyncio
 async def test_operator_today_returns_compact_domain_summary(async_client: AsyncClient, test_db):
     task_repo = TaskRepository(test_db)
     calendar_repo = CalendarRepository(test_db)
@@ -278,6 +306,15 @@ async def test_operator_today_returns_compact_domain_summary(async_client: Async
         older_item.id,
         created_at="2026-03-26T08:00:00",
         updated_at="2026-03-26T08:00:00",
+    )
+    non_operator_today_item = await inbox_repo.create_item(
+        text="Generic inbox item on same day",
+        source="web_ui_capture",
+    )
+    await inbox_repo.update_item(
+        non_operator_today_item.id,
+        created_at="2026-03-27T09:00:00",
+        updated_at="2026-03-27T09:00:00",
     )
 
     response = await async_client.get("/api/v1/operator/today", params={"date": "2026-03-27"})

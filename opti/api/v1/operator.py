@@ -17,6 +17,7 @@ from opti.api.deps import (
 )
 from opti.core.errors import ConflictError
 from opti.domains.calendar.repository import CalendarRepository
+from opti.domains.inbox.repository import InboxRepository
 from opti.domains.inbox.service import InboxService
 from opti.domains.operator.actions import (
     OperatorActionRequest,
@@ -170,7 +171,8 @@ async def operator_inbox(
     offset: int = Query(default=0, ge=0),
     inbox_service: InboxService = Depends(get_inbox_service),
 ):
-    items, total = await inbox_service.list_items(limit=limit, offset=offset)
+    items = await inbox_service.repository.list_operator_items(limit=limit, offset=offset)
+    total = await inbox_service.repository.count_operator_items()
     return OperatorInboxResponse(
         items=[
             OperatorInboxItem(
@@ -195,6 +197,7 @@ async def operator_today(
     calendar_repo: CalendarRepository = Depends(get_calendar_repository),
     conn=Depends(get_db_connection),
 ):
+    inbox_repo = InboxRepository(conn)
     resolved_date = target_date or date.today()
     start_of_day = _start_of_day(resolved_date)
     end_of_day = _end_of_day(resolved_date)
@@ -246,17 +249,7 @@ async def operator_today(
             for candidate in task_candidates[:5]
         )
 
-    inbox_count_cursor = await conn.execute(
-        """
-        SELECT COUNT(*)
-        FROM inbox_items
-        WHERE status != ?
-          AND created_at >= ?
-          AND created_at < ?
-        """,
-        ("discarded", start_of_day.isoformat(), end_of_day.isoformat()),
-    )
-    inbox_count = (await inbox_count_cursor.fetchone())[0]
+    inbox_count = await inbox_repo.count_operator_items_for_day(resolved_date)
 
     return OperatorTodayResponse(
         date=resolved_date.isoformat(),

@@ -28,9 +28,9 @@ New to Opti? Start here:
 ### Feature Architecture
 
 - **Stage 11 status:**
-  - `STAGE11_PASS1_STATUS.md` — minimal truthful status for Stage 11 PASS 1 operator foundation
+  - `STAGE11_PASS1_STATUS.md` — truthful status for the bounded operator foundation and `/operator` Web Operator Inbox MVP
   - `STAGE11_PASS2_STATUS.md` — canonical PASS 2 cleanup/status note for the active Apple surface boundary
-  - `STAGE11_PASS3_STATUS.md` — canonical PASS 3 completion/status note for Apple Calendar projection semantics and Stage 11 sign-off
+  - `STAGE11_PASS3_STATUS.md` — canonical PASS 3 completion/status note for final Stage 11 sign-off, including web operator scope and Apple Calendar semantics
 
 - **Stage 9 Observability:**
   - `STAGE9_OBSERVABILITY_ARCHITECTURE.md` — orchestration observability architecture

@@ -7,6 +7,7 @@ const TasksPage = () => import('@/pages/TasksPage.vue')
 const CalendarPage = () => import('@/pages/CalendarPage.vue')
 const SettingsPage = () => import('@/pages/SettingsPage.vue')
 const SuggestionsPage = () => import('@/pages/SuggestionsPage.vue')
+const OperatorInboxPage = () => import('@/pages/OperatorInboxPage.vue')
 
 const routes = [
   {
@@ -28,6 +29,11 @@ const routes = [
     path: '/suggestions',
     name: 'Suggestions',
     component: SuggestionsPage
+  },
+  {
+    path: '/operator',
+    name: 'Operator',
+    component: OperatorInboxPage
   },
   {
     path: '/settings',

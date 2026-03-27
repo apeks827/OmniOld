@@ -1,14 +1,13 @@
 """Inbox repository (SQL only)."""
 
-from datetime import datetime
-from typing import Optional, List, Any
 import uuid
+from datetime import date, datetime, time, timedelta
+from typing import Any, List, Optional
 
 import aiosqlite
 
-from opti.domains.inbox.models import InboxItem, InboxItemStatus
 from opti.core.errors import ConflictError, DatabaseError, NotFoundError
-
+from opti.domains.inbox.models import InboxItem, InboxItemStatus
 
 INBOX_ITEM_COLUMNS = """
     id, text, source, status, task_draft_json, created_at, updated_at,
@@ -44,13 +43,35 @@ class InboxRepository:
             created_at=_from_iso(row["created_at"]),
             updated_at=_from_iso(row["updated_at"]),
             external_id=row["external_id"] if "external_id" in row.keys() else None,
-            sync_status=row["sync_status"] if "sync_status" in row.keys() else "not_synced",
-            last_sync_at=_from_iso(row["last_sync_at"]) if "last_sync_at" in row.keys() and row["last_sync_at"] else None,
+            sync_status=(
+                row["sync_status"] if "sync_status" in row.keys() else "not_synced"
+            ),
+            last_sync_at=(
+                _from_iso(row["last_sync_at"])
+                if "last_sync_at" in row.keys() and row["last_sync_at"]
+                else None
+            ),
             sync_error=row["sync_error"] if "sync_error" in row.keys() else None,
-            sync_direction=row["sync_direction"] if "sync_direction" in row.keys() else "from_external",
-            operator_source_ref=row["operator_source_ref"] if "operator_source_ref" in row.keys() else None,
-            operator_idempotency_key=row["operator_idempotency_key"] if "operator_idempotency_key" in row.keys() else None,
-            operator_actor_json=row["operator_actor_json"] if "operator_actor_json" in row.keys() else None,
+            sync_direction=(
+                row["sync_direction"]
+                if "sync_direction" in row.keys()
+                else "from_external"
+            ),
+            operator_source_ref=(
+                row["operator_source_ref"]
+                if "operator_source_ref" in row.keys()
+                else None
+            ),
+            operator_idempotency_key=(
+                row["operator_idempotency_key"]
+                if "operator_idempotency_key" in row.keys()
+                else None
+            ),
+            operator_actor_json=(
+                row["operator_actor_json"]
+                if "operator_actor_json" in row.keys()
+                else None
+            ),
         )
 
     async def create_item(
@@ -122,7 +143,7 @@ class InboxRepository:
             row = await cursor.fetchone()
 
             if not row:
-                raise NotFoundError(f"Inbox item not found", {"item_id": item_id})
+                raise NotFoundError("Inbox item not found", {"item_id": item_id})
 
             return self._row_to_inbox_item(row)
         except NotFoundError:
@@ -198,7 +219,7 @@ class InboxRepository:
             await self.connection.commit()
 
             if not row:
-                raise NotFoundError(f"Inbox item not found", {"item_id": item_id})
+                raise NotFoundError("Inbox item not found", {"item_id": item_id})
 
             return self._row_to_inbox_item(row)
         except aiosqlite.IntegrityError as e:
@@ -211,11 +232,33 @@ class InboxRepository:
         except Exception as e:
             raise DatabaseError(f"Failed to update inbox item: {e}", {"item_id": item_id})
 
+    def _build_list_conditions(
+        self,
+        status: Optional[InboxItemStatus] = None,
+        operator_only: bool = False,
+    ) -> tuple[list[str], list[Any]]:
+        conditions: list[str] = []
+        params: list[Any] = []
+
+        if status:
+            conditions.append("status = ?")
+            params.append(status.value)
+        else:
+            conditions.append("status != ?")
+            params.append(InboxItemStatus.DISCARDED.value)
+
+        if operator_only:
+            conditions.append("source LIKE ?")
+            params.append("operator:%")
+
+        return conditions, params
+
     async def list_items(
         self,
         status: Optional[InboxItemStatus] = None,
         limit: int = 100,
-        offset: int = 0
+        offset: int = 0,
+        operator_only: bool = False,
     ) -> List[InboxItem]:
         """Get list of inbox items with optional filtering. Excludes discarded items by default."""
         try:
@@ -223,14 +266,13 @@ class InboxRepository:
                 SELECT {INBOX_ITEM_COLUMNS}
                 FROM inbox_items
             """
-            params = []
+            conditions, params = self._build_list_conditions(
+                status=status,
+                operator_only=operator_only,
+            )
 
-            if status:
-                query += " WHERE status = ?"
-                params.append(status.value)
-            else:
-                query += " WHERE status != ?"
-                params.append(InboxItemStatus.DISCARDED.value)
+            if conditions:
+                query += f" WHERE {' AND '.join(conditions)}"
 
             query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
             params.extend([limit, offset])
@@ -242,21 +284,63 @@ class InboxRepository:
         except Exception as e:
             raise DatabaseError(f"Failed to list inbox items: {e}")
 
-    async def count_items(self, status: Optional[InboxItemStatus] = None) -> int:
+    async def count_items(
+        self,
+        status: Optional[InboxItemStatus] = None,
+        operator_only: bool = False,
+    ) -> int:
         """Count inbox items with optional filtering. Excludes discarded items by default."""
         try:
             query = "SELECT COUNT(*) FROM inbox_items"
-            params = []
+            conditions, params = self._build_list_conditions(
+                status=status,
+                operator_only=operator_only,
+            )
 
-            if status:
-                query += " WHERE status = ?"
-                params.append(status.value)
-            else:
-                query += " WHERE status != ?"
-                params.append(InboxItemStatus.DISCARDED.value)
+            if conditions:
+                query += f" WHERE {' AND '.join(conditions)}"
 
             cursor = await self.connection.execute(query, params)
             result = await cursor.fetchone()
             return result[0]
         except Exception as e:
             raise DatabaseError(f"Failed to count inbox items: {e}")
+
+    async def count_operator_items_for_day(self, target_date: date) -> int:
+        """Count non-discarded operator-origin inbox items for a specific day."""
+        try:
+            day_start = datetime.combine(target_date, time.min)
+            day_end = datetime.combine(target_date + timedelta(days=1), time.min)
+            cursor = await self.connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM inbox_items
+                WHERE status != ?
+                  AND source LIKE ?
+                  AND created_at >= ?
+                  AND created_at < ?
+                """,
+                (
+                    InboxItemStatus.DISCARDED.value,
+                    "operator:%",
+                    day_start.isoformat(),
+                    day_end.isoformat(),
+                ),
+            )
+            result = await cursor.fetchone()
+            return result[0]
+        except Exception as e:
+            raise DatabaseError(f"Failed to count operator inbox items for day: {e}")
+
+    async def list_operator_items(
+        self,
+        status: Optional[InboxItemStatus] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> List[InboxItem]:
+        """List operator-origin inbox items only."""
+        return await self.list_items(status=status, limit=limit, offset=offset, operator_only=True)
+
+    async def count_operator_items(self, status: Optional[InboxItemStatus] = None) -> int:
+        """Count operator-origin inbox items only."""
+        return await self.count_items(status=status, operator_only=True)
