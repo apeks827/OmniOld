@@ -3,7 +3,7 @@
 **Date:** 2026-03-27  
 **Context:** Post-Stage 8 (Notification Integration), addressing UX gaps in adaptive suggestions  
 **Author:** architect role  
-**Status:** Historical phased plan, updated to reflect implemented Stage 11 scope
+**Status:** Historical phased plan — Stage 11 and Stage 12 are now shipped; this doc reflects what was implemented vs what remains future work
 
 ---
 
@@ -26,6 +26,11 @@
 - Duplicate guard: LLM batch comparison of all tasks for current day to prevent semantic duplicates
 
 **Approach:** Break this into separate stages (11, 12, 13) with clear boundaries, prioritizing what delivers value first.
+
+**Shipped status as of 2026-03-28:**
+- Stage 11: shipped (task enrichment, duration estimation, post-accept UX fix, advisory duplicate guard)
+- Stage 12: shipped (generation-time dedup, accept-time duplicate advisory, accept-time placement recommendation)
+- Stage 13: not shipped (whole-day planning, task attachment, holistic optimization remain future work)
 
 ---
 
@@ -88,9 +93,10 @@
 
 ### Stage 11: Task Enrichment & Smart Duration
 
+**Status:** Shipped  
 **Goal:** Enrich accepted task candidates with duration and context before materialization.
 
-**Scope:**
+**Shipped scope:**
 1. **Duration Estimation for Task Candidates**
    - LLM-based duration estimation when accepting task candidate
    - Fallback to deterministic rules (e.g., 60 min default)
@@ -121,58 +127,56 @@
 - Semantic deduplication (deferred to Stage 12)
 - Whole-day planning (deferred to Stage 13)
 
-**Implementation Approach:**
-- Extend `TaskCandidateService.accept_and_materialize()` to call LLM for duration estimation
-- Add enrichment step before task creation
-- Update frontend `SuggestionsPage.vue` to prevent redirect after accept
-- Add toast notification component
-
-**Estimated Effort:** 12-16 hours
-
 ---
 
 ### Stage 12: Smart Placement & Semantic Deduplication
 
+**Status:** Shipped  
 **Goal:** Place accepted tasks intelligently in calendar and prevent duplicate suggestions.
 
-**Scope:**
+**Shipped scope:**
 
-#### Part A: Smart Placement
+#### Part A: Smart Placement (Recommendation-Only)
 
 1. **Free Window Detection**
-   - Query calendar for free windows on target date
-   - Consider existing events, tasks, and buffer blocks
+   - Query calendar for free windows on target date (current shipped scope: today only)
+   - Consider existing events and buffer blocks
    - Identify windows by context (morning/afternoon/evening, pre/post meetings)
 
 2. **Context-Aware Scheduling**
    - Parse suggestion text for temporal hints (e.g., "after call", "before lunch")
    - Match hints to calendar events (e.g., "after colleague call" → find call event)
-   - Place task in appropriate free window based on context
+   - Recommend placement in appropriate free window based on context
 
 3. **Rentability Check**
    - Consider current time when accepting suggestion
-   - If suggestion is for "today" and it's already 18:00, warn user or suggest tomorrow
+   - If suggestion is for "today" and it's already late in day, confidence may be reduced to low
    - Check if task duration fits in remaining free time
 
-4. **Calendar Slot Creation**
-   - When accepting task candidate, optionally create calendar slot
-   - Use smart placement logic to determine start_time
-   - Link task to calendar slot for visibility
+4. **Placement Recommendation (Not Automatic Slot Creation)**
+   - When accepting task candidate, compute placement recommendation
+   - Persist `placement_json` on the candidate
+   - Surface recommendation via toast/message path
+   - **Current limitation:** no shipped schedule endpoint/button for automatic slot creation in this slice
 
 #### Part B: Semantic Deduplication
 
-1. **Duplicate Detection**
-   - Before generating suggestions, fetch existing tasks for target date
-   - Use LLM to compare new suggestion candidates with existing tasks
-   - Filter out suggestions that are semantically duplicate
+1. **Generation-Time Duplicate Detection (Blocking)**
+   - Before persisting suggestions, check existing tasks for target date
+   - Deterministic prefilter: normalized exact match + token-overlap/Jaccard >80% (not Levenshtein)
+   - Bounded LLM comparison for semantic duplicates when deterministic filter passes
+   - Filter out suggestions that are deterministically or semantically duplicate
 
-2. **Batch Comparison**
-   - LLM prompt: "Compare these task candidates with existing tasks. Return list of duplicate IDs."
-   - Deterministic fallback: exact title match (case-insensitive)
+2. **Routine Task Exemption**
+   - Reliable for routine-tagged candidates
+   - Reliable for deterministic/high-overlap matches to existing routine tasks
+   - **Current limitation:** semantic-only differently-worded routine candidates without markers are not guaranteed to bypass dedup blocking
 
-3. **Cross-Day Deduplication**
-   - Check if suggestion was already generated yesterday and dismissed
-   - Don't re-suggest dismissed items within 7 days
+3. **Accept-Time Duplicate Advisory (Informational)**
+   - After task creation, check for similar existing tasks (deterministic only)
+   - Return `duplicate_warning` in accept response
+   - Frontend shows advisory toast when duplicate detected
+   - Advisory is post-create only and does not block materialization
 
 **Why Second:**
 - Builds on Stage 11 (needs duration for placement)
@@ -180,22 +184,18 @@
 - High user value (no more duplicates, tasks land in right place)
 - Still bounded scope (no whole-day replanning)
 
-**Out of Scope:**
-- Whole-day optimization (deferred to Stage 13)
-- Task attachment to existing tasks (deferred to Stage 13)
-- Multi-day planning (deferred to future)
-
-**Implementation Approach:**
-- Add `CalendarAnalysisService` for free window detection
-- Extend `TaskCandidateService` to call placement logic
-- Add `SuggestionDeduplicationService` for semantic comparison
-- Update orchestration `adaptive_suggestions` step to call deduplication
-
-**Estimated Effort:** 20-28 hours
+**What did NOT ship in Stage 12:**
+- No schedule endpoint for creating calendar slots from `placement_json`
+- No automatic slot creation from placement recommendation
+- No shipped UI button flow for explicit slot creation from recommendation
+- Cross-day or holistic planner behavior remains future work
+- Task attachment to existing tasks remains future work
 
 ---
 
 ### Stage 13: Whole-Day Planning & Task Attachment
+
+**Status:** Future work (not shipped)
 
 **Goal:** Holistic day optimization and intelligent task attachment.
 

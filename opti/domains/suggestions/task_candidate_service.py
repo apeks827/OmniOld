@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import logging
+import re
+from datetime import datetime, timedelta, date
+from typing import List, Set, Optional
 
 from opti.core.errors import NotFoundError
 from opti.domains.suggestions.enrichment import TaskEnrichmentService
 from opti.domains.suggestions.models import (
     MaterializedTaskCandidateResult,
     SuggestionStatus,
+    DuplicateWarning,
+    SimilarTaskInfo,
 )
 from opti.domains.suggestions.repository import SuggestionsRepository
+from opti.domains.suggestions.placement import PlacementService
+from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.tasks.models import TaskPriority as DomainTaskPriority
 from opti.domains.tasks.service import TaskService
 
@@ -32,10 +39,14 @@ class TaskCandidateService:
         suggestions_repository: SuggestionsRepository,
         task_service: TaskService,
         enrichment_service: TaskEnrichmentService,
+        placement_service: Optional[PlacementService] = None,
+        calendar_repository: Optional[CalendarRepository] = None,
     ) -> None:
         self.suggestions_repository = suggestions_repository
         self.task_service = task_service
         self.enrichment_service = enrichment_service
+        self.placement_service = placement_service or PlacementService()
+        self.calendar_repository = calendar_repository or CalendarRepository(suggestions_repository.connection)
 
     async def accept_and_materialize(self, candidate_id: str) -> MaterializedTaskCandidateResult:
         """
@@ -141,11 +152,221 @@ class TaskCandidateService:
             await connection.commit()
             candidate = await self.suggestions_repository.get_task_candidate_by_id(candidate.id)
 
+            # Stage 12 Phase 2: Accept-time duplicate advisory (informational post-create warning)
+            duplicate_warning = await self._check_accept_time_duplicates(task.id, task.title)
+
+            # Stage 12 Phase 3: Accept-time placement recommendation (deterministic, post-create)
+            placement_json = await self._compute_placement_recommendation(
+                candidate=candidate,
+                task_title=task.title,
+                estimated_duration_minutes=estimated_duration_minutes,
+                tags=tags,
+            )
+            if placement_json is not None:
+                try:
+                    await self.suggestions_repository.update_task_candidate_placement(
+                        candidate.id,
+                        placement_json,
+                        commit=True,
+                    )
+                    candidate = await self.suggestions_repository.get_task_candidate_by_id(candidate.id)
+                except Exception as e:
+                    logger.warning(
+                        "Placement persistence failed after task materialization: candidate_id=%s task_id=%s error=%s",
+                        candidate.id,
+                        task.id,
+                        e,
+                    )
+
             return MaterializedTaskCandidateResult(
                 candidate=candidate,
                 task_id=task.id,
                 task_created=True,
+                duplicate_warning=duplicate_warning,
             )
         except Exception:
             await connection.rollback()
             raise
+
+    async def _check_accept_time_duplicates(
+        self, 
+        task_id: str, 
+        task_title: str
+    ) -> Optional[DuplicateWarning]:
+        """
+        Check for similar existing tasks after task creation (Stage 12 Phase 2).
+        
+        Comparison corpus: existing tasks with status IN ('pending', 'in_progress')
+        created within last 7 days, max 50 tasks.
+        
+        Detection rules (deterministic only):
+        1. Exact title match (case-insensitive, normalized)
+        2. Token-overlap similarity > 80%
+        
+        Returns:
+            DuplicateWarning if similar tasks found, None otherwise
+        """
+        try:
+            # Fetch comparison corpus: pending/in_progress tasks from last 7 days, max 50
+            cutoff_date = datetime.now() - timedelta(days=7)
+            connection = self.suggestions_repository.connection
+            
+            query = """
+                SELECT id, title, created_at
+                FROM tasks
+                WHERE id != ?
+                  AND status IN ('pending', 'in_progress')
+                  AND created_at >= ?
+                ORDER BY created_at DESC
+                LIMIT 50
+            """
+            
+            cursor = await connection.execute(query, (task_id, cutoff_date.isoformat()))
+            rows = await cursor.fetchall()
+            
+            if not rows:
+                return None
+            
+            # Normalize new task title
+            normalized_title = self._normalize_text(task_title)
+            title_tokens = self._tokenize(normalized_title)
+            
+            similar_tasks: List[SimilarTaskInfo] = []
+            
+            for row in rows:
+                existing_id = row[0]
+                existing_title = row[1]
+                existing_created_at = datetime.fromisoformat(row[2])
+                
+                # Rule 1: Exact match (case-insensitive, normalized)
+                normalized_existing = self._normalize_text(existing_title)
+                if normalized_title == normalized_existing:
+                    similar_tasks.append(SimilarTaskInfo(
+                        id=existing_id,
+                        title=existing_title,
+                        created_at=existing_created_at,
+                        similarity_score=1.0
+                    ))
+                    logger.info(
+                        "Accept-time duplicate advisory: exact match detected. new_task_id=%s existing_task_id=%s title=%r",
+                        task_id,
+                        existing_id,
+                        task_title
+                    )
+                    continue
+                
+                # Rule 2: Token-overlap similarity > 80%
+                existing_tokens = self._tokenize(normalized_existing)
+                overlap = self._calculate_token_overlap(title_tokens, existing_tokens)
+                
+                if overlap > 0.8:
+                    similar_tasks.append(SimilarTaskInfo(
+                        id=existing_id,
+                        title=existing_title,
+                        created_at=existing_created_at,
+                        similarity_score=overlap
+                    ))
+                    logger.info(
+                        "Accept-time duplicate advisory: high token overlap detected. new_task_id=%s existing_task_id=%s similarity=%.2f title=%r",
+                        task_id,
+                        existing_id,
+                        overlap,
+                        task_title
+                    )
+            
+            if similar_tasks:
+                return DuplicateWarning(
+                    detected=True,
+                    similar_tasks=similar_tasks
+                )
+            
+            return None
+            
+        except Exception as e:
+            logger.warning("Accept-time duplicate check failed: %s (fail-open)", e)
+            return None
+
+    async def _compute_placement_recommendation(
+        self,
+        candidate,
+        task_title: str,
+        estimated_duration_minutes: Optional[int],
+        tags: Optional[List[str]],
+    ) -> Optional[dict]:
+        """
+        Compute placement recommendation for accepted task (Stage 12 Phase 3).
+        
+        Returns placement_json dict or None if placement cannot be computed.
+        Fail-open: errors are logged but do not block task acceptance.
+        """
+        if estimated_duration_minutes is None or estimated_duration_minutes <= 0:
+            logger.debug(
+                "Placement skipped: no valid duration. candidate_id=%s task_title=%r",
+                candidate.id,
+                task_title,
+            )
+            return None
+
+        try:
+            # Determine target date (default: today)
+            current_time = datetime.now()
+            target_date = current_time.date()
+
+            # Fetch calendar slots for target date
+            calendar_slots = await self.calendar_repository.list_slots(
+                start_date=datetime.combine(target_date, datetime.min.time()),
+                end_date=datetime.combine(target_date, datetime.max.time()),
+            )
+
+            # Compute placement recommendation
+            placement_json = await self.placement_service.recommend_placement(
+                task_title=task_title,
+                estimated_duration_minutes=estimated_duration_minutes,
+                tags=tags,
+                target_date=target_date,
+                calendar_slots=calendar_slots,
+                current_time=current_time,
+            )
+
+            if placement_json:
+                logger.info(
+                    "Placement recommendation computed: candidate_id=%s task_title=%r recommended_start=%s confidence=%s",
+                    candidate.id,
+                    task_title,
+                    placement_json.get("recommended_start_time"),
+                    placement_json.get("confidence"),
+                )
+
+            return placement_json
+
+        except Exception as e:
+            logger.warning(
+                "Placement computation failed: candidate_id=%s task_title=%r error=%s (fail-open)",
+                candidate.id,
+                task_title,
+                e,
+                exc_info=True,
+            )
+            return None
+
+    def _normalize_text(self, text: str) -> str:
+        """Normalize text for comparison (matches deduplication_service logic)."""
+        text = text.lower()
+        text = re.sub(r'[^\w\s]', '', text)
+        text = re.sub(r'\s+', ' ', text)
+        text = text.strip()
+        return text
+
+    def _tokenize(self, text: str) -> Set[str]:
+        """Tokenize normalized text into words."""
+        return set(text.split())
+
+    def _calculate_token_overlap(self, tokens1: Set[str], tokens2: Set[str]) -> float:
+        """Calculate Jaccard similarity between two token sets."""
+        if not tokens1 or not tokens2:
+            return 0.0
+        
+        intersection = tokens1 & tokens2
+        union = tokens1 | tokens2
+        
+        return len(intersection) / len(union) if union else 0.0

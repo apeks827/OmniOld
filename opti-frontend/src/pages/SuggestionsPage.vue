@@ -277,10 +277,37 @@ async function handleDismissAdaptation(id: string) {
   await suggestionsStore.dismissAdaptationCandidate(id)
 }
 
-async function handleTaskAccepted(payload: { taskId: string; title: string }) {
+async function handleTaskAccepted(payload: { taskId: string; title: string; duplicateWarning?: { detected: boolean; similar_tasks: { id: string; title: string; created_at: string; similarity_score: number }[] } | null; placementRecommendation?: any }) {
+  const similarTask = payload.duplicateWarning?.detected ? payload.duplicateWarning.similar_tasks[0] : null
+
+  if (similarTask) {
+    showToast(
+      t.value.suggestions.duplicateTaskWarning.replace('{title}', similarTask.title),
+      `/tasks?task=${similarTask.id}`,
+      t.value.suggestions.viewTask
+    )
+    return
+  }
+
+  // Show placement recommendation if available
+  if (payload.placementRecommendation) {
+    const placement = payload.placementRecommendation
+    const startTime = new Date(placement.recommended_start_time).toLocaleTimeString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+    const message = `${t.value.common.taskCreated.replace('{title}', payload.title)} — ${placement.reason} (${startTime})`
+    showToast(
+      message,
+      `/tasks?task=${payload.taskId}`,
+      t.value.common.view
+    )
+    return
+  }
+
   showToast(
     t.value.common.taskCreated.replace('{title}', payload.title),
-    '/calendar',
+    `/tasks?task=${payload.taskId}`,
     t.value.common.view
   )
 }

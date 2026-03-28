@@ -66,7 +66,7 @@ interface Props {
 
 const props = defineProps<Props>()
 const emit = defineEmits<{
-  accepted: [payload: { taskId: string; title: string }]
+  accepted: [payload: { taskId: string; title: string; duplicateWarning?: { detected: boolean; similar_tasks: { id: string; title: string; created_at: string; similarity_score: number }[] } | null; placementRecommendation?: TaskCandidate['placement_json'] }]
   failed: [payload: { candidateId: string; title: string; message: string }]
 }>()
 const suggestionsStore = useSuggestionsStore()
@@ -114,9 +114,14 @@ async function acceptCandidate() {
   if (loading.value) return
   loading.value = true
   try {
-    const taskId = await suggestionsStore.acceptTaskCandidate(props.candidate.id)
-    if (taskId) {
-      emit('accepted', { taskId, title: props.candidate.text })
+    const result = await suggestionsStore.acceptTaskCandidate(props.candidate.id)
+    if (result) {
+      emit('accepted', {
+        taskId: result.taskId,
+        title: props.candidate.text,
+        duplicateWarning: result.duplicateWarning ?? null,
+        placementRecommendation: result.placementRecommendation ?? null,
+      })
     }
   } catch (error: any) {
     const message = error?.message || 'Unknown error'

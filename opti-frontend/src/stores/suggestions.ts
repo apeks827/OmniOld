@@ -7,7 +7,8 @@ import type {
   TaskCandidate,
   DailyReview,
   TaskCandidateAcceptResponse,
-  AdaptationCandidateAcceptResponse
+  AdaptationCandidateAcceptResponse,
+  DuplicateWarning
 } from '../types/suggestion'
 
 export const useSuggestionsStore = defineStore('suggestions', () => {
@@ -173,7 +174,7 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     }
   }
 
-  async function acceptTaskCandidate(id: string): Promise<string | null> {
+  async function acceptTaskCandidate(id: string): Promise<{ taskId: string; duplicateWarning?: DuplicateWarning | null; placementRecommendation?: TaskCandidate['placement_json'] } | null> {
     loading.value = true
     error.value = null
 
@@ -187,7 +188,11 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
           // Update with the full returned candidate instead of partial mutation
           taskCandidates.value[index] = acceptResponse.candidate
         }
-        return acceptResponse.task_id
+        return {
+          taskId: acceptResponse.task_id,
+          duplicateWarning: acceptResponse.duplicate_warning ?? null,
+          placementRecommendation: acceptResponse.candidate.placement_json ?? null,
+        }
       }
       
       return null

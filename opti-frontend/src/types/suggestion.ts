@@ -77,7 +77,19 @@ export interface TaskCandidate {
   materialized_task_id: string | null;
   estimated_duration_minutes: number | null;
   tags: string[] | null;
+  placement_json: PlacementRecommendation | null;
   created_at: string;
+}
+
+export interface PlacementRecommendation {
+  recommended_start_time: string;
+  confidence: 'high' | 'medium' | 'low';
+  reason: string;
+  context_hint: 'after_meeting' | 'morning_block' | 'evening_slot' | 'afternoon_block' | 'before_meeting' | null;
+  free_window?: {
+    start: string;
+    end: string;
+  };
 }
 
 export interface DailyReview {
@@ -104,11 +116,24 @@ export interface GenerateDailyReviewResponse {
   task_candidates: TaskCandidate[];
 }
 
+export interface SimilarTaskInfo {
+  id: string;
+  title: string;
+  created_at: string;
+  similarity_score: number;
+}
+
+export interface DuplicateWarning {
+  detected: boolean;
+  similar_tasks: SimilarTaskInfo[];
+}
+
 export interface TaskCandidateAcceptResponse {
   message: string;
   candidate: TaskCandidate;
   task_id: string;
   task_created: boolean;
+  duplicate_warning?: DuplicateWarning | null;
 }
 
 export interface AdaptationCandidateAcceptResponse {

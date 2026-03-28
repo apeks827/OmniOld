@@ -223,6 +223,7 @@ export const ru = {
     viewTask: "Открыть задачу",
     viewCalendarSlot: "Открыть слот календаря",
     taskAcceptFailed: "Не удалось принять задачу: {title}",
+    duplicateTaskWarning: "Задача создана. Похожая задача уже существует: {title}",
     calendarSlotOpened: "Открыт материализованный слот календаря.",
     cannotAccept: "Нельзя принять автоматически",
     cannotAcceptHint: "Эту адаптацию пока можно только просмотреть — автоматическое принятие недоступно.",

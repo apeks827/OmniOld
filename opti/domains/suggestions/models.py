@@ -126,7 +126,22 @@ class TaskCandidate(BaseModel):
     materialized_task_id: Optional[str] = None
     estimated_duration_minutes: Optional[int] = None
     tags: Optional[List[str]] = None
+    placement_json: Optional[Dict[str, Any]] = None
     created_at: datetime = Field(default_factory=datetime.now)
+
+
+class SimilarTaskInfo(BaseModel):
+    """Information about a similar task detected during accept-time duplicate check."""
+    id: str
+    title: str
+    created_at: datetime
+    similarity_score: float
+
+
+class DuplicateWarning(BaseModel):
+    """Accept-time duplicate advisory (Stage 12 Phase 2)."""
+    detected: bool
+    similar_tasks: List[SimilarTaskInfo] = Field(default_factory=list)
 
 
 class MaterializedTaskCandidateResult(BaseModel):
@@ -135,6 +150,7 @@ class MaterializedTaskCandidateResult(BaseModel):
     candidate: TaskCandidate
     task_id: str
     task_created: bool
+    duplicate_warning: Optional[DuplicateWarning] = None
 
 
 class MaterializedAdaptationCandidateResult(BaseModel):

@@ -225,6 +225,7 @@ export const en: Translations = {
     viewTask: 'View Task',
     viewCalendarSlot: 'View Calendar Slot',
     taskAcceptFailed: 'Failed to accept task: {title}',
+    duplicateTaskWarning: 'Task created. Similar task exists: {title}',
     calendarSlotOpened: 'Opened the materialized calendar slot.',
     cannotAccept: 'Cannot auto-accept',
     cannotAcceptHint: 'This adaptation can be reviewed, but automatic acceptance is not available yet.',

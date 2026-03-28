@@ -37,6 +37,25 @@ def _serialize_adaptation_candidate(candidate):
     }
 
 
+def _serialize_duplicate_warning(duplicate_warning):
+    if duplicate_warning is None:
+        return None
+
+    return {
+        "detected": duplicate_warning.detected,
+        "similar_tasks": [
+            {
+                "id": task.id,
+                "title": task.title,
+                "created_at": task.created_at.isoformat(),
+                "similarity_score": task.similarity_score,
+            }
+            for task in duplicate_warning.similar_tasks
+        ],
+    }
+
+
+
 def _serialize_task_candidate(candidate):
     return {
         "id": candidate.id,
@@ -47,6 +66,7 @@ def _serialize_task_candidate(candidate):
         "materialized_task_id": candidate.materialized_task_id,
         "estimated_duration_minutes": candidate.estimated_duration_minutes,
         "tags": candidate.tags,
+        "placement_json": candidate.placement_json,
         "created_at": candidate.created_at.isoformat()
     }
 
@@ -205,6 +225,7 @@ def _serialize_materialized_task_result(result):
         "candidate": _serialize_task_candidate(result.candidate),
         "task_id": result.task_id,
         "task_created": result.task_created,
+        "duplicate_warning": _serialize_duplicate_warning(result.duplicate_warning),
     }
 
 
@@ -317,6 +338,7 @@ def _init_task_materialization_service(suggestions_repo, db):
         suggestions_repository=suggestions_repo,
         task_service=_init_task_service(db),
         enrichment_service=enrichment_service,
+        calendar_repository=CalendarRepository(db),
     )
 
 
@@ -749,12 +771,7 @@ async def update_task_candidate_status(
                 enrichment_service=enrichment_service,
             )
             result = await materialization_service.accept_and_materialize(candidate_id)
-            return {
-                "message": "Task candidate accepted and materialized successfully",
-                "candidate": _serialize_task_candidate(result.candidate),
-                "task_id": result.task_id,
-                "task_created": result.task_created,
-            }
+            return _serialize_materialized_task_result(result)
 
         await suggestions_repo.update_task_candidate_status(candidate_id, desired_status)
         return {"message": "Status updated successfully"}

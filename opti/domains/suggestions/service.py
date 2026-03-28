@@ -51,6 +51,7 @@ from opti.domains.suggestions.models import (
     AdaptationActionType,
 )
 from opti.domains.suggestions.repository import SuggestionsRepository
+from opti.domains.suggestions.deduplication_service import DeduplicationService
 from opti.domains.tasks.repository import TaskRepository
 from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.tasks.models import TaskStatus
@@ -154,11 +155,13 @@ class PlanExplanationService:
         task_repo: TaskRepository,
         calendar_repo: CalendarRepository,
         llm_service: Optional[LLMService] = None,
+        dedup_service: Optional[DeduplicationService] = None,
     ):
         self.suggestions_repo = suggestions_repo
         self.task_repo = task_repo
         self.calendar_repo = calendar_repo
         self.llm_service = llm_service or LLMService()
+        self.dedup_service = dedup_service or DeduplicationService(self.llm_service)
 
     async def generate_for_review(
         self, target_date: str, user_language: str = "en", orchestration_run_id: Optional[str] = None
@@ -196,13 +199,108 @@ class PlanExplanationService:
                 payload = self._generate_deterministic_fallback(target_date, metrics, evidence, user_language)
                 logger.info(f"Deterministic fallback took {time.perf_counter()-t2:.3f}s")
                 
-            # 4. Save results to Repository atomically
+            # 4. Deduplicate candidates before persistence (Stage 12 Phase 1)
             t3 = time.perf_counter()
+            payload = await self._deduplicate_payload_candidates(target_date, review_id, payload)
+            logger.info(f"Deduplication took {time.perf_counter()-t3:.3f}s")
+            
+            # 5. Save results to Repository atomically
+            t4 = time.perf_counter()
             await self._persist_suggestions(review_id, target_date, payload, orchestration_run_id)
-            logger.info(f"Persisted suggestions in {time.perf_counter()-t3:.3f}s")
+            logger.info(f"Persisted suggestions in {time.perf_counter()-t4:.3f}s")
             
             logger.info(f"Total generation time: {time.perf_counter()-t_start:.3f}s")
             return payload
+
+    async def _deduplicate_payload_candidates(
+        self,
+        target_date: str,
+        review_id: str,
+        payload: AdaptiveSuggestionsPayload,
+    ) -> AdaptiveSuggestionsPayload:
+        """Deduplicate task/adaptation candidates before persistence."""
+        # Get existing tasks for target date (pending/in_progress only)
+        all_tasks = await self.task_repo.list_tasks(limit=1000)
+        target_dt = datetime.strptime(target_date, "%Y-%m-%d")
+        next_dt = target_dt + timedelta(days=1)
+        
+        existing_tasks = [
+            {
+                "id": task.id,
+                "title": task.title,
+                "tags": task.tags,
+            }
+            for task in all_tasks
+            if task.status in [TaskStatus.PENDING, TaskStatus.IN_PROGRESS]
+            and task.created_at
+            and target_dt <= task.created_at < next_dt
+        ][:100]
+        
+        # Same-batch dedup within the current generation batch
+        deduped_task_candidates = []
+        seen_titles = []
+        
+        for candidate in payload.task_candidates:
+            candidate_text = candidate.get("text", "")
+            
+            # Routine task exemption
+            # Phase 1 practical fix: exempt if candidate is routine OR it matches an existing routine task
+            if self.dedup_service.is_routine_exempt_match(candidate, existing_tasks):
+                deduped_task_candidates.append(candidate)
+                continue
+            
+            # Check same-batch duplicates
+            is_batch_duplicate = False
+            for seen_title in seen_titles:
+                if self._are_titles_similar(candidate_text, seen_title):
+                    logger.info(
+                        "Suppressed duplicate within same batch: title=%r",
+                        candidate_text,
+                    )
+                    is_batch_duplicate = True
+                    break
+            
+            if not is_batch_duplicate:
+                deduped_task_candidates.append(candidate)
+                seen_titles.append(candidate_text)
+        
+        # Deduplicate against existing tasks
+        filtered_task_candidates = await self.dedup_service.deduplicate_task_candidates(
+            deduped_task_candidates,
+            existing_tasks,
+        )
+        
+        # Keep adaptation candidates unchanged for Phase 1
+        # Design doc only specifies task candidate deduplication as blocking
+        return AdaptiveSuggestionsPayload(
+            execution_explanation=payload.execution_explanation,
+            adaptation_candidates=payload.adaptation_candidates,
+            task_candidates=filtered_task_candidates,
+        )
+
+    def _is_routine_task(self, tags: list[str]) -> bool:
+        """Check if task should be exempt from dedup blocking."""
+        tag_set = {tag.lower() for tag in tags if isinstance(tag, str)}
+        return (
+            tag_set == {"routine", "recurring"}
+            or tag_set == {"daily"}
+            or ("routine" in tag_set and "recurring" in tag_set)
+            or "daily" in tag_set
+        )
+
+    def _are_titles_similar(self, title1: str, title2: str) -> bool:
+        """Check if titles are similar enough for same-batch dedup."""
+        normalized1 = self.dedup_service._normalize_text(title1)
+        normalized2 = self.dedup_service._normalize_text(title2)
+        
+        if normalized1 == normalized2:
+            return True
+        
+        tokens1 = self.dedup_service._tokenize(normalized1)
+        tokens2 = self.dedup_service._tokenize(normalized2)
+        overlap = self.dedup_service._calculate_token_overlap(tokens1, tokens2)
+        
+        return overlap > 0.8
 
     async def _collect_evidence(
         self, target_date: str
@@ -608,6 +706,9 @@ class PlanExplanationService:
                 await self.suggestions_repo.create_adaptation_candidate(ac, commit=False)
                 
             # 3. Create TaskCandidates
+            # Phase 1 contract: persist exactly the generation-time deduped payload.
+            # Do not apply a broader title-based suppression here, or we risk silently
+            # suppressing against completed/old tasks outside the intended same-day active corpus.
             for tc in payload.task_candidates:
                 tk = TaskCandidate(
                     id=str(uuid.uuid4()),
@@ -616,6 +717,7 @@ class PlanExplanationService:
                     priority=TaskPriority(tc["priority"]),
                     reason_summary=tc["reason_summary"],
                     estimated_duration_minutes=tc.get("estimated_duration_minutes"),
+                    tags=tc.get("tags"),
                 )
                 await self.suggestions_repo.create_task_candidate(tk, commit=False)
             

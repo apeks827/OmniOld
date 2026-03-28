@@ -1,23 +1,23 @@
 """Repository for adaptive suggestions (Phase 7)."""
 
 import json
-from datetime import datetime
-from typing import List, Optional, Any
+from datetime import datetime, timedelta
+from typing import Any, List, Optional
 
 import aiosqlite
 
+from opti.core.errors import DatabaseError, NotFoundError
 from opti.domains.suggestions.models import (
-    DailyReview,
+    AdaptationActionSpec,
     AdaptationCandidate,
-    TaskCandidate,
+    AppliedAdaptationResult,
     BottleneckType,
     CandidateKind,
+    DailyReview,
     SuggestionStatus,
+    TaskCandidate,
     TaskPriority,
-    AdaptationActionSpec,
-    AppliedAdaptationResult,
 )
-from opti.core.errors import DatabaseError, NotFoundError
 
 
 def _to_iso(dt: Optional[datetime]) -> Optional[str]:
@@ -49,6 +49,13 @@ def _serialize_model(model: Optional[Any]) -> Optional[str]:
     if hasattr(model, "model_dump"):
         return json.dumps(model.model_dump())
     return json.dumps(model)
+
+
+def _deserialize_model(data: Optional[str]) -> Optional[Any]:
+    """Deserialize JSON string to dict or None."""
+    if not data:
+        return None
+    return json.loads(data)
 
 
 def _deserialize_action_spec(data: Optional[str]) -> Optional[AdaptationActionSpec]:
@@ -344,6 +351,8 @@ class SuggestionsRepository:
     def _row_to_task_candidate(self, row: aiosqlite.Row) -> TaskCandidate:
         tags_raw = row["tags"] if "tags" in row.keys() else None
         tags = _deserialize_str_list(tags_raw) if tags_raw else None
+        placement_raw = row["placement_json"] if "placement_json" in row.keys() else None
+        placement_json = _deserialize_model(placement_raw) if placement_raw else None
 
         return TaskCandidate(
             id=row["id"],
@@ -355,8 +364,155 @@ class SuggestionsRepository:
             materialized_task_id=row["materialized_task_id"],
             estimated_duration_minutes=row["estimated_duration_minutes"],
             tags=tags,
+            placement_json=placement_json,
             created_at=_from_iso(row["created_at"]) or datetime.now()
         )
+
+    def _validate_placement_json(self, placement_json: Optional[dict]) -> Optional[dict]:
+        """Validate placement_json against strict mini-contract."""
+        if placement_json is None:
+            return None
+
+        if not isinstance(placement_json, dict):
+            raise ValueError("placement_json must be a dict")
+
+        required_fields = ["recommended_start_time", "confidence", "reason"]
+        for field in required_fields:
+            if field not in placement_json:
+                raise ValueError(f"placement_json missing required field: {field}")
+
+        confidence = placement_json.get("confidence")
+        if confidence not in ("high", "medium", "low"):
+            raise ValueError("placement_json.confidence must be high, medium, or low")
+
+        reason = placement_json.get("reason")
+        if not isinstance(reason, str) or len(reason) > 200:
+            raise ValueError("placement_json.reason must be a string <= 200 chars")
+
+        context_hint = placement_json.get("context_hint")
+        allowed_context_hints = (None, "after_meeting", "morning_block", "evening_slot", "afternoon_block", "before_meeting")
+        if context_hint not in allowed_context_hints:
+            raise ValueError(f"placement_json.context_hint must be one of {allowed_context_hints}")
+
+        free_window = placement_json.get("free_window")
+        if free_window is not None:
+            if not isinstance(free_window, dict):
+                raise ValueError("placement_json.free_window must be a dict")
+            if "start" not in free_window or "end" not in free_window:
+                raise ValueError("placement_json.free_window must contain start and end")
+
+        return placement_json
+
+    async def update_task_candidate_placement(
+        self,
+        candidate_id: str,
+        placement_json: Optional[dict],
+        *,
+        commit: bool = True
+    ) -> None:
+        """Update task candidate placement recommendation."""
+        try:
+            validated_placement = self._validate_placement_json(placement_json)
+            query = "UPDATE task_candidates SET placement_json = ? WHERE id = ?"
+            cursor = await self.connection.execute(
+                query,
+                (_serialize_model(validated_placement), candidate_id)
+            )
+            if commit:
+                await self.connection.commit()
+
+            if cursor.rowcount == 0:
+                raise NotFoundError("Task candidate not found", {"candidate_id": candidate_id})
+        except NotFoundError:
+            raise
+        except Exception as e:
+            raise DatabaseError(f"Failed to update task candidate placement: {e}")
+
+    async def get_calendar_slots_for_date(self, target_date: datetime) -> List[Any]:
+        """Get calendar slots for the target date."""
+        try:
+            start_of_day = target_date.replace(hour=0, minute=0, second=0, microsecond=0)
+            end_of_day = start_of_day + timedelta(days=1)
+            query = """
+                SELECT * FROM calendar_slots
+                WHERE end_time > ? AND start_time < ?
+                ORDER BY start_time ASC
+            """
+            self.connection.row_factory = aiosqlite.Row
+            cursor = await self.connection.execute(
+                query,
+                (start_of_day.isoformat(), end_of_day.isoformat())
+            )
+            return await cursor.fetchall()
+        except Exception as e:
+            raise DatabaseError(f"Failed to get calendar slots for date: {e}")
+
+    async def find_recent_similar_tasks(
+        self,
+        task_id: str,
+        cutoff_date: datetime,
+        limit: int = 50
+    ) -> List[Any]:
+        """Find recent pending/in_progress tasks for duplicate comparison."""
+        try:
+            query = """
+                SELECT id, title, created_at
+                FROM tasks
+                WHERE id != ?
+                  AND status IN ('pending', 'in_progress')
+                  AND created_at >= ?
+                ORDER BY created_at DESC
+                LIMIT ?
+            """
+            cursor = await self.connection.execute(
+                query,
+                (task_id, cutoff_date.isoformat(), limit)
+            )
+            return await cursor.fetchall()
+        except Exception as e:
+            raise DatabaseError(f"Failed to find recent similar tasks: {e}")
+
+    async def find_task_by_id(self, task_id: str) -> Optional[Any]:
+        """Find task by ID with title and created_at fields."""
+        try:
+            query = "SELECT id, title, created_at FROM tasks WHERE id = ? LIMIT 1"
+            cursor = await self.connection.execute(query, (task_id,))
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            return row
+        except Exception as e:
+            raise DatabaseError(f"Failed to find task by ID: {e}")
+
+    async def find_task_candidate_by_materialized_task_id(self, task_id: str) -> Optional[TaskCandidate]:
+        """Find task candidate by its materialized task ID."""
+        try:
+            query = "SELECT * FROM task_candidates WHERE materialized_task_id = ? LIMIT 1"
+            self.connection.row_factory = aiosqlite.Row
+            cursor = await self.connection.execute(query, (task_id,))
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            return self._row_to_task_candidate(row)
+        except Exception as e:
+            raise DatabaseError(f"Failed to find task candidate by materialized task ID: {e}")
+
+    async def list_task_candidates_for_date(self, target_date: str) -> List[TaskCandidate]:
+        """List task candidates associated with reviews for a specific date."""
+        try:
+            query = """
+                SELECT tc.*
+                FROM task_candidates tc
+                JOIN daily_reviews dr ON tc.review_id = dr.id
+                WHERE dr.date = ?
+                ORDER BY tc.created_at ASC
+            """
+            self.connection.row_factory = aiosqlite.Row
+            cursor = await self.connection.execute(query, (target_date,))
+            rows = await cursor.fetchall()
+            return [self._row_to_task_candidate(row) for row in rows]
+        except Exception as e:
+            raise DatabaseError(f"Failed to list task candidates for date: {e}")
 
     async def create_task_candidate(self, candidate: TaskCandidate, *, commit: bool = True) -> TaskCandidate:
         try:
@@ -364,9 +520,9 @@ class SuggestionsRepository:
                 INSERT INTO task_candidates (
                     id, review_id, text, priority,
                     reason_summary, status, materialized_task_id,
-                    estimated_duration_minutes, tags, created_at
+                    estimated_duration_minutes, tags, placement_json, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
             params = [
                 candidate.id,
@@ -378,6 +534,7 @@ class SuggestionsRepository:
                 candidate.materialized_task_id,
                 candidate.estimated_duration_minutes,
                 _serialize_list(candidate.tags or []) if candidate.tags is not None else None,
+                _serialize_model(candidate.placement_json),
                 _to_iso(candidate.created_at)
             ]
 
