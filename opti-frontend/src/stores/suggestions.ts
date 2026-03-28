@@ -9,6 +9,7 @@ import type {
   DailyReview,
   TaskCandidateAcceptResponse,
   AdaptationCandidateAcceptResponse,
+  GroupAcceptanceResponse,
   DuplicateWarning,
   TaskCandidateGroup,
   MaterializationOption,
@@ -21,6 +22,7 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
   const adaptationCandidates = ref<AdaptationCandidate[]>([])
   const taskCandidates = ref<TaskCandidate[]>([])
   const taskCandidateGroups = ref<TaskCandidateGroup[]>([])
+  const taskCandidateErrors = ref<Record<string, string>>({})
   const loading = ref(false)
   const error = ref<string | null>(null)
   const reviewMissing = ref(false)
@@ -256,11 +258,65 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     }
   }
 
+  async function acceptTaskCandidateGroup(
+    groupId: string,
+    options?: {
+      materializationOption?: MaterializationOption
+      attachToTaskId?: string
+    }
+  ): Promise<GroupAcceptanceResponse | null> {
+    loading.value = true
+    error.value = null
+
+    try {
+      const response = await SuggestionsApi.acceptTaskCandidateGroup(groupId, {
+        materializationOption: options?.materializationOption,
+        attachToTaskId: options?.attachToTaskId,
+      })
+
+      // Remove accepted candidates from the list
+      for (const acceptedItem of response.accepted) {
+        const index = taskCandidates.value.findIndex((c) => c.id === acceptedItem.candidate_id)
+        if (index !== -1) {
+          taskCandidates.value.splice(index, 1)
+        }
+      }
+
+      // Store failure reasons for remaining candidates
+      for (const failedItem of response.failures) {
+        taskCandidateErrors.value[failedItem.candidate_id] = failedItem.reason
+      }
+
+      // Update groups to reflect new pending count
+      const groupIndex = taskCandidateGroups.value.findIndex((g) => g.group_id === groupId)
+      if (groupIndex !== -1) {
+        const remainingCandidateIds = taskCandidateGroups.value[groupIndex].candidate_ids.filter(
+          (candidateId) => !response.accepted.some((item) => item.candidate_id === candidateId)
+        )
+        if (remainingCandidateIds.length === 0) {
+          taskCandidateGroups.value.splice(groupIndex, 1)
+        } else {
+          taskCandidateGroups.value[groupIndex].candidate_ids = remainingCandidateIds
+        }
+      }
+
+      return response
+    } catch (e: unknown) {
+      const apiError = toApiError(e)
+      error.value = apiError.message
+      console.error(e)
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
   return {
     dailyReview,
     adaptationCandidates,
     taskCandidates,
     taskCandidateGroups,
+    taskCandidateErrors,
     loading,
     error,
     reviewMissing,
@@ -277,6 +333,7 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     acceptAdaptationCandidate,
     dismissAdaptationCandidate,
     acceptTaskCandidate,
-    dismissTaskCandidate
+    dismissTaskCandidate,
+    acceptTaskCandidateGroup
   }
 })

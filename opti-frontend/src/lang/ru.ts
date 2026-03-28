@@ -268,6 +268,7 @@ export const ru = {
     },
     acceptanceModal: {
       title: "Как создать эту задачу",
+      groupTitle: "Принять все {count}",
       createToday: "Создать на сегодня",
       createTodayHelp: "Добавить в список задач на сегодня. Если выбрана сегодняшняя дата обзора, контекст дня будет проверен при создании.",
       createTomorrow: "Создать (не на сегодня)",
@@ -275,7 +276,9 @@ export const ru = {
       groupWithTask: "Сгруппировать с: {title}",
       groupWithTaskHelp: "Создаёт отдельную задачу с общим batch-контекстом, а не подзадачу.",
       attachmentSummaryWithTask: "Найдена возможность типа {type} с задачей «{title}»",
-      attachmentSummaryNoTask: "Найден контекст типа {type}"
+      attachmentSummaryNoTask: "Найден контекст типа {type}",
+      groupExplainer: "Будет создано {count} отдельных задач с общим batch-тегом: {tag}. Без структуры родитель/подзадача.",
+      groupPartialFailureWarning: "Некоторые задачи могут не создаться. Неудачные элементы останутся видимыми с деталями ошибки."
     },
     materializationOptions: {
       create_today: "создать на сегодня",

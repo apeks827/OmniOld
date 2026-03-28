@@ -176,3 +176,28 @@ export interface AdaptationCandidateAcceptResponse {
   applied_entity_id: string;
   mutation_applied: boolean;
 }
+
+export interface GroupAcceptedItem {
+  candidate_id: string;
+  task_id: string;
+}
+
+export interface GroupFailedItem {
+  candidate_id: string;
+  reason: string;
+}
+
+export interface GroupAcceptanceResponse {
+  message: string;
+  group_id: string;
+  accepted_count: number;
+  failed_count: number;
+  accepted: GroupAcceptedItem[];
+  failures: GroupFailedItem[];
+  shared_batch_tag: string;
+  duplicate_warnings: Array<{
+    candidate_id: string;
+    detected: boolean;
+    similar_tasks: SimilarTaskInfo[];
+  }>;
+}

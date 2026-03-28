@@ -50,7 +50,7 @@ class AttachmentDetectionService:
     ERRAND_TAGS = {"shopping", "errand", "errands", "groceries"}
 
     # Confidence thresholds (from Stage 13 docs)
-    SURFACE_THRESHOLD = 0.80  # surface attach option at >= 0.80
+    SURFACE_THRESHOLD = 0.60  # surface attach option at >= 0.60
     RECOMMEND_THRESHOLD = 0.90  # recommend attach by default at >= 0.90
 
     # Max duration for errands (minutes)
@@ -179,15 +179,15 @@ class AttachmentDetectionService:
             signals = []
 
             if keyword_match:
-                confidence += 0.80
+                confidence += 0.70
                 signals.append("keyword_match")
 
             if tag_match:
-                confidence += 0.15
+                confidence += 0.60
                 signals.append("tag_match")
 
             if duration_match:
-                confidence += 0.05
+                confidence += 0.10
                 signals.append("duration_match")
 
             # Require at least keyword or tag match

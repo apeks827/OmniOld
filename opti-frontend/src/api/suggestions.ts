@@ -7,6 +7,7 @@ import type {
   SuggestionStatus,
   TaskCandidateAcceptResponse,
   AdaptationCandidateAcceptResponse,
+  GroupAcceptanceResponse,
   MaterializationOption
 } from '../types/suggestion'
 
@@ -80,6 +81,27 @@ export class SuggestionsApi {
     const params = new URLSearchParams()
     if (status) params.append('status', status)
     const response = await apiClient.get(`/api/v1/suggestions/reviews/${reviewId}/task-candidates?${params}`)
+    return response.data
+  }
+
+  static async acceptTaskCandidateGroup(
+    groupId: string,
+    options?: {
+      materializationOption?: MaterializationOption
+      attachToTaskId?: string
+    }
+  ): Promise<GroupAcceptanceResponse> {
+    const params = new URLSearchParams()
+    if (options?.materializationOption) {
+      params.append('materialization_option', options.materializationOption)
+    }
+    if (options?.attachToTaskId) {
+      params.append('attach_to_task_id', options.attachToTaskId)
+    }
+    const response = await apiClient.post(
+      `/api/v1/suggestions/task-candidate-groups/${groupId}/accept?${params}`,
+      null
+    )
     return response.data
   }
 }

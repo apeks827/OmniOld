@@ -137,14 +137,23 @@
               :key="group.group_id"
               class="border border-gray-200 rounded-lg p-4 bg-gray-50"
             >
-              <div class="mb-4">
-                <div class="flex items-center gap-2 mb-1">
-                  <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-200 text-gray-800">
-                    {{ getGroupLabel(group.group_type) }}
-                  </span>
-                  <span class="text-sm text-gray-600">{{ group.candidates.length }}</span>
+              <div class="mb-4 flex items-start justify-between">
+                <div class="flex-1">
+                  <div class="flex items-center gap-2 mb-1">
+                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-200 text-gray-800">
+                      {{ getGroupLabel(group.group_type) }}
+                    </span>
+                    <span class="text-sm text-gray-600">{{ group.candidates.length }}</span>
+                  </div>
+                  <p class="text-sm text-gray-600">{{ group.group_reason }}</p>
                 </div>
-                <p class="text-sm text-gray-600">{{ group.group_reason }}</p>
+                <button
+                  @click="openGroupAcceptanceModal(group.group_id, group.candidates.length)"
+                  :disabled="loading"
+                  class="ml-4 inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
+                >
+                  {{ currentLanguage === 'ru' ? `Принять все ${group.candidates.length}` : `Accept all ${group.candidates.length}` }}
+                </button>
               </div>
 
               <div class="space-y-4">
@@ -153,6 +162,7 @@
                   :key="candidate.id"
                   :candidate="candidate"
                   :group-context="getGroupLabel(group.group_type)"
+                  :error-message="suggestionsStore.taskCandidateErrors[candidate.id]"
                   @accept-intent="openAcceptanceModal"
                   @dismiss="handleDismissTask"
                 />
@@ -175,13 +185,16 @@
   </div>
 
   <AcceptanceModal
-    v-if="acceptanceCandidate"
+    v-if="acceptanceCandidate || acceptanceGroupId"
     :visible="acceptanceModalVisible"
     :candidate="acceptanceCandidate"
+    :group-id="acceptanceGroupId"
+    :group-count="acceptanceGroupCount"
     :selected-review-date="selectedDate"
     :submitting="modalSubmitting"
     @close="closeAcceptanceModal"
     @accept="handleConfirmTaskAcceptance"
+    @accept-group="handleConfirmGroupAcceptance"
   />
 
   <ToastNotification
@@ -231,6 +244,8 @@ const toastLinkText = ref<string | null>(null)
 
 const acceptanceModalVisible = ref(false)
 const acceptanceCandidateId = ref<string | null>(null)
+const acceptanceGroupId = ref<string | null>(null)
+const acceptanceGroupCount = ref(0)
 const modalSubmitting = ref(false)
 
 let toastTimeout: ReturnType<typeof setTimeout> | null = null
@@ -351,6 +366,16 @@ function getGroupLabel(groupType: TaskCandidateGroup['group_type']) {
 
 function openAcceptanceModal(candidateId: string) {
   acceptanceCandidateId.value = candidateId
+  acceptanceGroupId.value = null
+  acceptanceGroupCount.value = 0
+  acceptanceModalVisible.value = true
+  modalSubmitting.value = false
+}
+
+function openGroupAcceptanceModal(groupId: string, count: number) {
+  acceptanceCandidateId.value = null
+  acceptanceGroupId.value = groupId
+  acceptanceGroupCount.value = count
   acceptanceModalVisible.value = true
   modalSubmitting.value = false
 }
@@ -359,6 +384,8 @@ function closeAcceptanceModal() {
   if (modalSubmitting.value) return
   acceptanceModalVisible.value = false
   acceptanceCandidateId.value = null
+  acceptanceGroupId.value = null
+  acceptanceGroupCount.value = 0
   modalSubmitting.value = false
 }
 
@@ -473,8 +500,52 @@ async function handleConfirmTaskAcceptance(payload: {
     showToast(toast, `/tasks?task=${result.taskId}`, t.value.common.view)
     acceptanceModalVisible.value = false
     acceptanceCandidateId.value = null
+    acceptanceGroupId.value = null
+    acceptanceGroupCount.value = 0
   } catch (error: any) {
     showToast(t.value.suggestions.taskAcceptFailed.replace('{title}', currentCandidate.text))
+  } finally {
+    modalSubmitting.value = false
+  }
+}
+
+async function handleConfirmGroupAcceptance(payload: {
+  materializationOption: MaterializationOption
+  attachToTaskId?: string
+}) {
+  if (!acceptanceGroupId.value || modalSubmitting.value) return
+
+  const currentGroupId = acceptanceGroupId.value
+  modalSubmitting.value = true
+
+  try {
+    const result = await suggestionsStore.acceptTaskCandidateGroup(currentGroupId, {
+      materializationOption: payload.materializationOption,
+      attachToTaskId: payload.attachToTaskId,
+    })
+
+    if (!result) return
+
+    const successMessage = currentLanguage.value === 'ru'
+      ? `Создано задач: ${result.accepted_count}`
+      : `Created ${result.accepted_count} tasks`
+
+    const failureMessage = result.failed_count > 0
+      ? (currentLanguage.value === 'ru'
+          ? ` • Не удалось: ${result.failed_count}`
+          : ` • Failed: ${result.failed_count}`)
+      : ''
+
+    showToast(`${successMessage}${failureMessage}`)
+    acceptanceModalVisible.value = false
+    acceptanceCandidateId.value = null
+    acceptanceGroupId.value = null
+    acceptanceGroupCount.value = 0
+  } catch (error: any) {
+    const errorMessage = currentLanguage.value === 'ru'
+      ? `Не удалось принять группу: ${error.message || 'Попробуйте снова'}`
+      : `Failed to accept group: ${error.message || 'Please try again'}`
+    showToast(errorMessage)
   } finally {
     modalSubmitting.value = false
   }

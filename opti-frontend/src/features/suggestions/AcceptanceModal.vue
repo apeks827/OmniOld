@@ -8,10 +8,13 @@
       <!-- Header -->
       <div class="px-6 py-4 border-b border-gray-200">
         <h2 class="text-xl font-semibold text-gray-900">
-          {{ t.suggestions.acceptanceModal.title }}
+          {{ modalTitle }}
         </h2>
-        <p class="text-sm text-gray-600 mt-1">
+        <p v-if="!isGroupMode && candidate" class="text-sm text-gray-600 mt-1">
           {{ candidate.text }}
+        </p>
+        <p v-else class="text-sm text-gray-600 mt-1">
+          {{ groupExplainerText }}
         </p>
       </div>
 
@@ -24,6 +27,15 @@
         >
           <p class="text-sm text-blue-900">
             {{ formatAttachmentSummary(topAttachmentOpportunity) }}
+          </p>
+        </div>
+
+        <div
+          v-if="isGroupMode"
+          class="bg-amber-50 border border-amber-200 rounded-md p-3"
+        >
+          <p class="text-sm text-amber-900">
+            {{ t.suggestions.acceptanceModal.groupPartialFailureWarning }}
           </p>
         </div>
 
@@ -112,7 +124,9 @@ interface AcceptancePayload {
 
 interface Props {
   visible: boolean
-  candidate: TaskCandidate
+  candidate?: TaskCandidate | null
+  groupId?: string | null
+  groupCount?: number
   selectedReviewDate: string
   submitting?: boolean
 }
@@ -121,6 +135,7 @@ const props = defineProps<Props>()
 const emit = defineEmits<{
   close: []
   accept: [payload: AcceptancePayload]
+  acceptGroup: [payload: AcceptancePayload]
 }>()
 
 const { t } = useLanguage()
@@ -128,14 +143,32 @@ const selectedOption = ref<string>('create_today')
 const isSubmitting = computed(() => props.submitting === true)
 
 watch(
-  () => [props.visible, props.candidate.id] as const,
+  () => [props.visible, props.candidate?.id, props.groupId] as const,
   () => {
     selectedOption.value = 'create_today'
   }
 )
 
+const isGroupMode = computed(() => Boolean(props.groupId))
+
+const modalTitle = computed(() => {
+  if (isGroupMode.value) {
+    return t.value.suggestions.acceptanceModal.groupTitle.replace(
+      '{count}',
+      String(props.groupCount ?? 0)
+    )
+  }
+  return t.value.suggestions.acceptanceModal.title
+})
+
+const groupExplainerText = computed(() => {
+  return t.value.suggestions.acceptanceModal.groupExplainer
+    .replace('{count}', String(props.groupCount ?? 0))
+    .replace('{tag}', `batch-${props.selectedReviewDate}`)
+})
+
 const topAttachmentOpportunity = computed<AttachmentOpportunity | null>(() => {
-  if (!props.candidate.attachment_opportunities || props.candidate.attachment_opportunities.length === 0) {
+  if (isGroupMode.value || !props.candidate?.attachment_opportunities || props.candidate.attachment_opportunities.length === 0) {
     return null
   }
   return props.candidate.attachment_opportunities.reduce((top, current) =>
@@ -144,7 +177,7 @@ const topAttachmentOpportunity = computed<AttachmentOpportunity | null>(() => {
 })
 
 const attachmentOptions = computed<AttachmentOpportunity[]>(() => {
-  if (!props.candidate.attachment_opportunities) return []
+  if (isGroupMode.value || !props.candidate?.attachment_opportunities) return []
   return props.candidate.attachment_opportunities.filter(
     (opp) => opp.target_task_id && opp.target_task_title
   )
@@ -181,16 +214,19 @@ function handleAccept() {
   if (isSubmitting.value) return
 
   const option = selectedOption.value
-  if (option.startsWith('attach_to_task:')) {
-    const taskId = option.split(':')[1]
-    emit('accept', {
-      materializationOption: 'attach_to_task',
-      attachToTaskId: taskId
-    })
+  const payload: AcceptancePayload = option.startsWith('attach_to_task:')
+    ? {
+        materializationOption: 'attach_to_task',
+        attachToTaskId: option.split(':')[1]
+      }
+    : {
+        materializationOption: option as MaterializationOption
+      }
+
+  if (isGroupMode.value) {
+    emit('acceptGroup', payload)
   } else {
-    emit('accept', {
-      materializationOption: option as MaterializationOption
-    })
+    emit('accept', payload)
   }
 }
 </script>

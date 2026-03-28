@@ -270,6 +270,7 @@ export const en: Translations = {
     },
     acceptanceModal: {
       title: 'Choose how to create this task',
+      groupTitle: 'Accept all {count} suggestions',
       createToday: 'Create for today',
       createTodayHelp: 'Add to today\'s task list. If today is the selected review date, day-context will be checked.',
       createTomorrow: 'Create (not for today)',
@@ -277,7 +278,9 @@ export const en: Translations = {
       groupWithTask: 'Group with: {title}',
       groupWithTaskHelp: 'Creates a separate task with shared batch context, not a subtask.',
       attachmentSummaryWithTask: 'Detected {type} opportunity with {title}',
-      attachmentSummaryNoTask: 'Detected {type} context'
+      attachmentSummaryNoTask: 'Detected {type} context',
+      groupExplainer: 'This will create {count} separate tasks with a shared batch tag: {tag}. No parent/subtask structure.',
+      groupPartialFailureWarning: 'Some tasks may fail to create. Failed items will remain visible with error details.'
     },
     materializationOptions: {
       create_today: 'create today',

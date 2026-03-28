@@ -43,6 +43,13 @@
         >
           {{ attachmentSummary }}
         </div>
+
+        <div
+          v-if="errorMessage"
+          class="mt-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1"
+        >
+          {{ errorMessage }}
+        </div>
       </div>
       <div class="flex gap-2 shrink-0">
         <button
@@ -79,6 +86,7 @@ import type { TaskCandidate, TaskPriority, SuggestionStatus } from '@/types/sugg
 interface Props {
   candidate: TaskCandidate
   groupContext?: string | null
+  errorMessage?: string | null
 }
 
 const props = defineProps<Props>()

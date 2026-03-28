@@ -215,3 +215,26 @@ class TaskCandidateGroup(BaseModel):
     group_type: str  # errand_batch, related_work, event_attached
     candidate_ids: List[str]
     group_reason: str
+
+
+class GroupAcceptedItem(BaseModel):
+    """Single accepted candidate result in group acceptance."""
+    candidate_id: str
+    task_id: str
+
+
+class GroupFailedItem(BaseModel):
+    """Single failed candidate result in group acceptance."""
+    candidate_id: str
+    reason: str
+
+
+class GroupAcceptanceResult(BaseModel):
+    """Result of grouped acceptance operation (Stage 13 Phase 5 MVP)."""
+    group_id: str
+    accepted_count: int
+    failed_count: int
+    accepted: List[GroupAcceptedItem]
+    failures: List[GroupFailedItem]
+    shared_batch_tag: str
+    duplicate_warnings: List[Dict[str, Any]] = Field(default_factory=list)
