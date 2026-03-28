@@ -253,6 +253,43 @@ export const en: Translations = {
       low: 'Low',
       medium: 'Medium',
       high: 'High'
+    },
+    grouping: {
+      batchOpportunity: 'Batch opportunity',
+      relatedWork: 'Related work',
+      aroundEvent: 'Around an event'
+    },
+    attachmentTypes: {
+      errandBatch: 'errand batch',
+      relatedWork: 'related work',
+      eventAttached: 'event-attached'
+    },
+    attachmentSummary: {
+      withTask: 'Could be grouped with {title} ({type})',
+      contextOnly: 'Part of {type} context'
+    },
+    acceptanceModal: {
+      title: 'Choose how to create this task',
+      createToday: 'Create for today',
+      createTodayHelp: 'Add to today\'s task list. If today is the selected review date, day-context will be checked.',
+      createTomorrow: 'Create (not for today)',
+      createTomorrowHelp: 'Add to task list without setting a due date. Does not auto-schedule.',
+      groupWithTask: 'Group with: {title}',
+      groupWithTaskHelp: 'Creates a separate task with shared batch context, not a subtask.',
+      attachmentSummaryWithTask: 'Detected {type} opportunity with {title}',
+      attachmentSummaryNoTask: 'Detected {type} context'
+    },
+    materializationOptions: {
+      create_today: 'create today',
+      create_tomorrow: 'create (not for today)',
+      attach_to_task: 'group with task'
+    },
+    postAccept: {
+      duplicateWarning: 'Similar task exists: {title}',
+      groupedWithTask: 'Grouped with {title}',
+      attachedWithSharedBatch: 'Created with shared batch context',
+      recommendationDiffered: 'System recommended: {option}',
+      dayContextWarning: 'Note: {reason}'
     }
   },
   dashboard: {

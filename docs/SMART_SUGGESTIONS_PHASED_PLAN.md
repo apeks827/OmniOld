@@ -28,7 +28,7 @@
 **Shipped status as of 2026-03-28:**
 - Stage 11: shipped (task enrichment, duration estimation, post-accept UX fix, advisory duplicate guard)
 - Stage 12: shipped (generation-time dedup, accept-time duplicate advisory, accept-time placement recommendation)
-- Stage 13: **partially shipped** — Phases 1-4 backend complete; Phase 5 frontend integration and Phase 6 LLM enhancement remain future work
+- Stage 13: **mostly shipped** — Phases 1-5 complete; Phase 6 optional LLM enhancement remains future work
 
 ---
 
@@ -72,10 +72,10 @@
 
 ## Stage 13: Day-Context Suggestions & Task Attachment
 
-**Status:** Partially shipped (Phases 1-4 backend complete as of 2026-03-28)  
+**Status:** Mostly shipped (Phases 1-5 complete as of 2026-03-28)  
 **Canonical design:** `STAGE13_WHOLE_DAY_PLANNING_DESIGN.md`
 
-### What Shipped in This Cycle (Phases 1-4)
+### What Shipped in This Cycle (Phases 1-5)
 
 **Phase 1: DayContext Foundation (✅ shipped)**
 - `DayContextService` implemented with truthful overlap-safe workload calculation
@@ -100,14 +100,21 @@
 - Grouping by errand_batch, related_work, event_attached working end-to-end
 - **Important:** grouped acceptance behavior is NOT yet implemented; Phase 4 only exposes grouping metadata for future UI use
 
-### What Did NOT Ship in This Cycle
+### What Shipped in Phase 5 Frontend Integration (✅ shipped)
 
-**Phase 5: Frontend Integration (❌ not shipped)**
-- No UI for day context indicator
-- No UI for attachment visualization
-- No UI for grouped suggestion display
-- No UI for bulk grouped acceptance
-- Acceptance flow remains single-candidate only in UI
+- `AcceptanceModal.vue` added for explicit materialization choice
+- Suggestions page now renders grouped sections first, then ungrouped candidates
+- Task candidate cards show inline attachment context and emit accept intent upward
+- Frontend passes `materialization_option` and `attach_to_task_id` to backend
+- Frontend surfaces returned `recommended_option`, `day_context_warning`, and grouping metadata honestly
+- UI wording remains bounded:
+  - `create_tomorrow` is presented as "Create (not for today)"
+  - grouping uses "group with" semantics, not structural attachment semantics
+- Acceptance remains single-candidate only
+- No page-level day workload banner / traffic light was introduced
+- No grouped bulk acceptance was introduced
+
+### What Did NOT Ship in This Cycle
 
 **Phase 6: Optional LLM Enhancement (❌ not shipped)**
 - No LLM-assisted attachment detection
@@ -196,7 +203,8 @@ Stage 13 is a **bounded extension of Stage 12**, not a replacement for it.
 2. Deterministic attachment detection
 3. Day-aware acceptance contract
 4. Grouped suggestion presentation
-5. Optional bounded LLM enhancement
+5. Frontend integration
+6. Optional bounded LLM enhancement
 
 **Estimated effort:** see canonical Stage 13 design doc (`~58-80h`)
 
@@ -237,16 +245,16 @@ Stage 13 is a **bounded extension of Stage 12**, not a replacement for it.
 
 ### Stage 13 Boundaries
 
-**Shipped in Phases 1-4:**
+**Shipped in Phases 1-5:**
 - day context assembly (Phase 1)
 - attachment detection (Phase 2)
 - day-aware acceptance backend options (Phase 3)
-- grouped presentation metadata only (Phase 4)
+- grouped presentation metadata (Phase 4)
+- frontend integration (Phase 5)
 
 **Not yet shipped:**
-- day-context-aware suggestion generation (Phase 6)
-- grouped acceptance UI and behavior (Phase 5)
-- LLM enhancement (Phase 6)
+- day-context-enhanced generation prompt (Phase 6)
+- LLM-assisted attachment detection (Phase 6)
 
 **Out of Scope:**
 - autonomous planner behavior

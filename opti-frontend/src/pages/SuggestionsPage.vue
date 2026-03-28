@@ -34,7 +34,6 @@
         </div>
       </div>
 
-      <!-- Date Selector -->
       <div class="mb-6">
         <input
           type="date"
@@ -44,18 +43,15 @@
         />
       </div>
 
-      <!-- Loading State -->
       <div v-if="loading" class="flex justify-center items-center py-12">
         <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
         <p class="ml-4 text-gray-600">{{ t.suggestions.loading }}</p>
       </div>
 
-      <!-- Error State -->
       <div v-else-if="error" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded relative mb-6">
         {{ error }}
       </div>
 
-      <!-- No Review State -->
       <div v-else-if="!dailyReview" class="text-center py-12">
         <div class="bg-gray-50 rounded-full p-4 mb-4 mx-auto w-16 h-16 flex items-center justify-center">
           <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -71,9 +67,7 @@
         </button>
       </div>
 
-      <!-- Review Content -->
       <div v-else class="space-y-6">
-        <!-- Explanation Section -->
         <div class="bg-white rounded-lg shadow-sm border p-6">
           <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-4">
             <div>
@@ -116,7 +110,6 @@
           </p>
         </div>
 
-        <!-- Adaptation Candidates -->
         <div class="bg-white rounded-lg shadow-sm border p-6">
           <h2 class="text-lg font-semibold text-gray-900 mb-4">{{ t.suggestions.adaptationCandidates }}</h2>
           <div v-if="pendingAdaptationCandidates.length === 0" class="text-center py-8 text-gray-500">
@@ -133,26 +126,63 @@
           </div>
         </div>
 
-        <!-- Task Candidates -->
         <div class="bg-white rounded-lg shadow-sm border p-6">
           <h2 class="text-lg font-semibold text-gray-900 mb-4">{{ t.suggestions.taskCandidates }}</h2>
           <div v-if="pendingTaskCandidates.length === 0" class="text-center py-8 text-gray-500">
             {{ t.suggestions.noCandidates }}
           </div>
-          <div v-else class="space-y-4">
-            <TaskCandidateCard
-              v-for="candidate in pendingTaskCandidates"
-              :key="candidate.id"
-              :candidate="candidate"
-              @accepted="handleTaskAccepted"
-              @failed="handleTaskAcceptFailed"
-              @dismiss="handleDismissTask"
-            />
+          <div v-else class="space-y-6">
+            <div
+              v-for="group in groupedTaskSections"
+              :key="group.group_id"
+              class="border border-gray-200 rounded-lg p-4 bg-gray-50"
+            >
+              <div class="mb-4">
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-200 text-gray-800">
+                    {{ getGroupLabel(group.group_type) }}
+                  </span>
+                  <span class="text-sm text-gray-600">{{ group.candidates.length }}</span>
+                </div>
+                <p class="text-sm text-gray-600">{{ group.group_reason }}</p>
+              </div>
+
+              <div class="space-y-4">
+                <TaskCandidateCard
+                  v-for="candidate in group.candidates"
+                  :key="candidate.id"
+                  :candidate="candidate"
+                  :group-context="getGroupLabel(group.group_type)"
+                  @accept-intent="openAcceptanceModal"
+                  @dismiss="handleDismissTask"
+                />
+              </div>
+            </div>
+
+            <div v-if="ungroupedPendingTaskCandidates.length > 0" class="space-y-4">
+              <TaskCandidateCard
+                v-for="candidate in ungroupedPendingTaskCandidates"
+                :key="candidate.id"
+                :candidate="candidate"
+                @accept-intent="openAcceptanceModal"
+                @dismiss="handleDismissTask"
+              />
+            </div>
           </div>
         </div>
       </div>
     </div>
   </div>
+
+  <AcceptanceModal
+    v-if="acceptanceCandidate"
+    :visible="acceptanceModalVisible"
+    :candidate="acceptanceCandidate"
+    :selected-review-date="selectedDate"
+    :submitting="modalSubmitting"
+    @close="closeAcceptanceModal"
+    @accept="handleConfirmTaskAcceptance"
+  />
 
   <ToastNotification
     :visible="toastVisible"
@@ -167,20 +197,32 @@
 import { ref, computed, onMounted } from 'vue'
 import { useSuggestionsStore } from '@/stores/suggestions'
 import { useLanguage } from '@/composables/useLanguage'
+import { getLocalDateString } from '@/utils/date'
 import AdaptationCandidateCard from '@/features/suggestions/AdaptationCandidateCard.vue'
 import TaskCandidateCard from '@/features/suggestions/TaskCandidateCard.vue'
+import AcceptanceModal from '@/features/suggestions/AcceptanceModal.vue'
 import ToastNotification from '@/components/common/ToastNotification.vue'
+import type {
+  TaskCandidate,
+  TaskCandidateGroup,
+  AttachmentOpportunity,
+  MaterializationOption,
+  DayContextWarning,
+} from '@/types/suggestion'
 
 const suggestionsStore = useSuggestionsStore()
 const { t, currentLanguage } = useLanguage()
 
-const selectedDate = ref<string>(new Date().toISOString().split('T')[0])
+const selectedDate = ref<string>(getLocalDateString())
 
-// Toast state
 const toastVisible = ref(false)
 const toastMessage = ref('')
 const toastLinkTo = ref<string | null>(null)
 const toastLinkText = ref<string | null>(null)
+
+const acceptanceModalVisible = ref(false)
+const acceptanceCandidateId = ref<string | null>(null)
+const modalSubmitting = ref(false)
 
 let toastTimeout: ReturnType<typeof setTimeout> | null = null
 
@@ -192,10 +234,10 @@ function showToast(message: string, linkTo?: string, linkText?: string) {
   toastLinkTo.value = linkTo || null
   toastLinkText.value = linkText || null
   toastVisible.value = true
-  
+
   toastTimeout = setTimeout(() => {
     toastVisible.value = false
-  }, 5000)
+  }, 6500)
 }
 
 function closeToast() {
@@ -208,8 +250,39 @@ function closeToast() {
 const dailyReview = computed(() => suggestionsStore.dailyReview)
 const pendingAdaptationCandidates = computed(() => suggestionsStore.pendingAdaptationCandidates)
 const pendingTaskCandidates = computed(() => suggestionsStore.pendingTaskCandidates)
+const taskCandidateGroups = computed(() => suggestionsStore.taskCandidateGroups)
 const loading = computed(() => suggestionsStore.loading)
 const error = computed(() => suggestionsStore.error)
+
+const acceptanceCandidate = computed<TaskCandidate | null>(() => {
+  if (!acceptanceCandidateId.value) return null
+  return pendingTaskCandidates.value.find((candidate) => candidate.id === acceptanceCandidateId.value) ?? null
+})
+
+const groupedTaskSections = computed(() => {
+  const pendingById = new Map(pendingTaskCandidates.value.map((candidate) => [candidate.id, candidate]))
+
+  return taskCandidateGroups.value
+    .map((group) => {
+      const candidates = group.candidate_ids
+        .map((id) => pendingById.get(id))
+        .filter((candidate): candidate is TaskCandidate => Boolean(candidate))
+
+      return {
+        ...group,
+        candidates,
+      }
+    })
+    .filter((group) => group.candidates.length > 0)
+})
+
+const groupedCandidateIds = computed(() => {
+  return new Set(groupedTaskSections.value.flatMap((group) => group.candidates.map((candidate) => candidate.id)))
+})
+
+const ungroupedPendingTaskCandidates = computed(() => {
+  return pendingTaskCandidates.value.filter((candidate) => !groupedCandidateIds.value.has(candidate.id))
+})
 
 const suggestionsLastGeneratedAtText = computed(() => {
   if (!dailyReview.value?.last_suggestions_generated_at) return null
@@ -248,14 +321,37 @@ const explanationMetaText = computed(() => {
 
 const whySuggestionsExistText = computed(() => {
   if (!dailyReview.value) return ''
-  
+
   const bottleneck = t.value.suggestions.bottlenecks[dailyReview.value.primary_bottleneck]
-  
+
   if (currentLanguage.value === 'ru') {
     return `Эти рекомендации основаны на выявленном узком месте: ${bottleneck}`
   }
   return `These suggestions are based on the identified bottleneck: ${bottleneck}`
 })
+
+function getGroupLabel(groupType: TaskCandidateGroup['group_type']) {
+  const labels: Record<TaskCandidateGroup['group_type'], string> = {
+    errand_batch: t.value.suggestions.grouping.batchOpportunity,
+    related_work: t.value.suggestions.grouping.relatedWork,
+    event_attached: t.value.suggestions.grouping.aroundEvent,
+  }
+
+  return labels[groupType]
+}
+
+function openAcceptanceModal(candidateId: string) {
+  acceptanceCandidateId.value = candidateId
+  acceptanceModalVisible.value = true
+  modalSubmitting.value = false
+}
+
+function closeAcceptanceModal() {
+  if (modalSubmitting.value) return
+  acceptanceModalVisible.value = false
+  acceptanceCandidateId.value = null
+  modalSubmitting.value = false
+}
 
 async function handleRefresh() {
   await suggestionsStore.fetchDailyReview(selectedDate.value)
@@ -277,43 +373,97 @@ async function handleDismissAdaptation(id: string) {
   await suggestionsStore.dismissAdaptationCandidate(id)
 }
 
-async function handleTaskAccepted(payload: { taskId: string; title: string; duplicateWarning?: { detected: boolean; similar_tasks: { id: string; title: string; created_at: string; similarity_score: number }[] } | null; placementRecommendation?: any }) {
-  const similarTask = payload.duplicateWarning?.detected ? payload.duplicateWarning.similar_tasks[0] : null
+function buildAcceptToastMessage(payload: {
+  title: string
+  taskId: string
+  materializationOption?: MaterializationOption
+  recommendedOption?: MaterializationOption | null
+  duplicateWarning?: { detected: boolean; similar_tasks: { id: string; title: string }[] } | null
+  attachmentOpportunities?: AttachmentOpportunity[]
+  attachToTaskId?: string
+  dayContextWarning?: DayContextWarning | null
+}) {
+  const parts: string[] = [
+    t.value.common.taskCreated.replace('{title}', payload.title)
+  ]
 
-  if (similarTask) {
-    showToast(
-      t.value.suggestions.duplicateTaskWarning.replace('{title}', similarTask.title),
-      `/tasks?task=${similarTask.id}`,
-      t.value.suggestions.viewTask
+  if (payload.duplicateWarning?.detected && payload.duplicateWarning.similar_tasks.length > 0) {
+    parts.push(
+      t.value.suggestions.postAccept.duplicateWarning.replace(
+        '{title}',
+        payload.duplicateWarning.similar_tasks[0].title
+      )
     )
-    return
   }
 
-  // Show placement recommendation if available
-  if (payload.placementRecommendation) {
-    const placement = payload.placementRecommendation
-    const startTime = new Date(placement.recommended_start_time).toLocaleTimeString(undefined, {
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-    const message = `${t.value.common.taskCreated.replace('{title}', payload.title)} — ${placement.reason} (${startTime})`
-    showToast(
-      message,
-      `/tasks?task=${payload.taskId}`,
-      t.value.common.view
+  if (payload.materializationOption === 'attach_to_task' && payload.attachToTaskId) {
+    const attachedTo = payload.attachmentOpportunities?.find(
+      (opportunity) => opportunity.target_task_id === payload.attachToTaskId
     )
-    return
+
+    if (attachedTo?.target_task_title) {
+      parts.push(
+        t.value.suggestions.postAccept.groupedWithTask.replace('{title}', attachedTo.target_task_title)
+      )
+    } else {
+      parts.push(t.value.suggestions.postAccept.attachedWithSharedBatch)
+    }
   }
 
-  showToast(
-    t.value.common.taskCreated.replace('{title}', payload.title),
-    `/tasks?task=${payload.taskId}`,
-    t.value.common.view
-  )
+  if (payload.recommendedOption && payload.materializationOption && payload.recommendedOption !== payload.materializationOption) {
+    parts.push(
+      t.value.suggestions.postAccept.recommendationDiffered.replace(
+        '{option}',
+        t.value.suggestions.materializationOptions[payload.recommendedOption]
+      )
+    )
+  }
+
+  if (payload.dayContextWarning?.detected) {
+    parts.push(
+      t.value.suggestions.postAccept.dayContextWarning.replace('{reason}', payload.dayContextWarning.reason)
+    )
+  }
+
+  return parts.join(' • ')
 }
 
-function handleTaskAcceptFailed(payload: { candidateId: string; title: string; message: string }) {
-  showToast(t.value.suggestions.taskAcceptFailed.replace('{title}', payload.title))
+async function handleConfirmTaskAcceptance(payload: {
+  materializationOption: MaterializationOption
+  attachToTaskId?: string
+}) {
+  if (!acceptanceCandidate.value || modalSubmitting.value) return
+
+  const currentCandidate = acceptanceCandidate.value
+  modalSubmitting.value = true
+
+  try {
+    const result = await suggestionsStore.acceptTaskCandidate(currentCandidate.id, {
+      materializationOption: payload.materializationOption,
+      attachToTaskId: payload.attachToTaskId,
+    })
+
+    if (!result) return
+
+    const toast = buildAcceptToastMessage({
+      title: currentCandidate.text,
+      taskId: result.taskId,
+      materializationOption: result.materializationOption,
+      recommendedOption: result.recommendedOption,
+      duplicateWarning: result.duplicateWarning,
+      attachmentOpportunities: result.attachmentOpportunities,
+      attachToTaskId: payload.attachToTaskId,
+      dayContextWarning: result.dayContextWarning,
+    })
+
+    showToast(toast, `/tasks?task=${result.taskId}`, t.value.common.view)
+    acceptanceModalVisible.value = false
+    acceptanceCandidateId.value = null
+  } catch (error: any) {
+    showToast(t.value.suggestions.taskAcceptFailed.replace('{title}', currentCandidate.text))
+  } finally {
+    modalSubmitting.value = false
+  }
 }
 
 async function handleDismissTask(id: string) {
@@ -321,11 +471,9 @@ async function handleDismissTask(id: string) {
 }
 
 onMounted(async () => {
-  // Try to fetch existing review for today
   try {
     await suggestionsStore.fetchDailyReview(selectedDate.value)
   } catch (e) {
-    // If no review exists, that's fine - user can generate one
     console.log('No existing review for today')
   }
 })

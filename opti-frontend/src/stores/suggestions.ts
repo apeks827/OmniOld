@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { getLocalDateString } from '@/utils/date'
 import { SuggestionsApi } from '../api/suggestions'
 import { toApiError } from '../api/client'
 import type {
@@ -8,17 +9,22 @@ import type {
   DailyReview,
   TaskCandidateAcceptResponse,
   AdaptationCandidateAcceptResponse,
-  DuplicateWarning
+  DuplicateWarning,
+  TaskCandidateGroup,
+  MaterializationOption,
+  AttachmentOpportunity,
+  DayContextWarning
 } from '../types/suggestion'
 
 export const useSuggestionsStore = defineStore('suggestions', () => {
   const dailyReview = ref<DailyReview | null>(null)
   const adaptationCandidates = ref<AdaptationCandidate[]>([])
   const taskCandidates = ref<TaskCandidate[]>([])
+  const taskCandidateGroups = ref<TaskCandidateGroup[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
   const reviewMissing = ref(false)
-  const currentDate = ref<string>(new Date().toISOString().split('T')[0])
+  const currentDate = ref<string>(getLocalDateString())
 
   const suggestionState = computed<'missing' | 'stale' | 'empty' | 'processed' | 'pending'>(() => {
     if (reviewMissing.value || !dailyReview.value) return 'missing'
@@ -77,6 +83,7 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
       dailyReview.value = response.review
       adaptationCandidates.value = response.adaptation_candidates
       taskCandidates.value = response.task_candidates
+      taskCandidateGroups.value = response.task_candidate_groups ?? []
     } catch (e: unknown) {
       const apiError = toApiError(e)
       const status = apiError.details?.status
@@ -84,6 +91,7 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
       dailyReview.value = null
       adaptationCandidates.value = []
       taskCandidates.value = []
+      taskCandidateGroups.value = []
 
       if (status === 404) {
         reviewMissing.value = true
@@ -174,27 +182,49 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     }
   }
 
-  async function acceptTaskCandidate(id: string): Promise<{ taskId: string; duplicateWarning?: DuplicateWarning | null; placementRecommendation?: TaskCandidate['placement_json'] } | null> {
+  async function acceptTaskCandidate(
+    id: string,
+    options?: {
+      materializationOption?: MaterializationOption
+      attachToTaskId?: string
+    }
+  ): Promise<{
+    taskId: string
+    duplicateWarning?: DuplicateWarning | null
+    placementRecommendation?: TaskCandidate['placement_json']
+    materializationOption?: MaterializationOption
+    recommendedOption?: MaterializationOption | null
+    attachmentOpportunities?: AttachmentOpportunity[]
+    dayContextWarning?: DayContextWarning | null
+    candidate: TaskCandidate
+  } | null> {
     loading.value = true
     error.value = null
 
     try {
-      const response = await SuggestionsApi.updateTaskCandidateStatus(id, 'accepted')
-      
+      const response = await SuggestionsApi.updateTaskCandidateStatus(id, 'accepted', {
+        materializationOption: options?.materializationOption,
+        attachToTaskId: options?.attachToTaskId
+      })
+
       if ('task_id' in response) {
         const acceptResponse = response as TaskCandidateAcceptResponse
         const index = taskCandidates.value.findIndex((candidate) => candidate.id === id)
         if (index !== -1) {
-          // Update with the full returned candidate instead of partial mutation
           taskCandidates.value[index] = acceptResponse.candidate
         }
         return {
           taskId: acceptResponse.task_id,
           duplicateWarning: acceptResponse.duplicate_warning ?? null,
           placementRecommendation: acceptResponse.candidate.placement_json ?? null,
+          materializationOption: acceptResponse.materialization_option,
+          recommendedOption: acceptResponse.recommended_option ?? null,
+          attachmentOpportunities: acceptResponse.attachment_opportunities ?? [],
+          dayContextWarning: acceptResponse.day_context_warning ?? null,
+          candidate: acceptResponse.candidate,
         }
       }
-      
+
       return null
     } catch (e: unknown) {
       const apiError = toApiError(e)
@@ -230,6 +260,7 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     dailyReview,
     adaptationCandidates,
     taskCandidates,
+    taskCandidateGroups,
     loading,
     error,
     reviewMissing,

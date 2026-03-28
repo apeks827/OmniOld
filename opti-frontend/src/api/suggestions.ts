@@ -6,7 +6,8 @@ import type {
   GenerateDailyReviewResponse,
   SuggestionStatus,
   TaskCandidateAcceptResponse,
-  AdaptationCandidateAcceptResponse
+  AdaptationCandidateAcceptResponse,
+  MaterializationOption
 } from '../types/suggestion'
 
 export class SuggestionsApi {
@@ -41,14 +42,23 @@ export class SuggestionsApi {
 
   static async updateTaskCandidateStatus(
     candidateId: string,
-    status: SuggestionStatus
+    status: SuggestionStatus,
+    options?: {
+      materializationOption?: MaterializationOption
+      attachToTaskId?: string
+    }
   ): Promise<TaskCandidateAcceptResponse | { message: string }> {
+    const params = new URLSearchParams()
+    params.append('status', status)
+    if (options?.materializationOption) {
+      params.append('materialization_option', options.materializationOption)
+    }
+    if (options?.attachToTaskId) {
+      params.append('attach_to_task_id', options.attachToTaskId)
+    }
     const response = await apiClient.patch(
-      `/api/v1/suggestions/task-candidates/${candidateId}/status`,
-      null,
-      {
-        params: { status }
-      }
+      `/api/v1/suggestions/task-candidates/${candidateId}/status?${params}`,
+      null
     )
     return response.data
   }

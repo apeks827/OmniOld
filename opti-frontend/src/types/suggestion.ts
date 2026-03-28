@@ -24,6 +24,33 @@ export type SuggestionStatus = 'pending' | 'accepted' | 'dismissed';
 
 export type TaskPriority = 'low' | 'medium' | 'high';
 
+// Stage 13 Phase 5 frontend types
+
+export type AttachmentType = 'errand_batch' | 'related_work' | 'event_attached';
+
+export type MaterializationOption = 'create_today' | 'create_tomorrow' | 'attach_to_task';
+
+export interface AttachmentOpportunity {
+  attachment_type: AttachmentType;
+  target_task_id: string | null;
+  target_task_title: string | null;
+  confidence: number;
+  group_reason: string | null;
+}
+
+export interface DayContextWarning {
+  detected: boolean;
+  reason: string;
+  suggestion: string;
+}
+
+export interface TaskCandidateGroup {
+  group_id: string;
+  group_type: AttachmentType;
+  candidate_ids: string[];
+  group_reason: string;
+}
+
 export interface ExecutionExplanation {
   summary_text: string;
   primary_bottleneck: BottleneckType;
@@ -79,6 +106,7 @@ export interface TaskCandidate {
   tags: string[] | null;
   placement_json: PlacementRecommendation | null;
   created_at: string;
+  attachment_opportunities?: AttachmentOpportunity[];
 }
 
 export interface PlacementRecommendation {
@@ -108,6 +136,7 @@ export interface DailyReviewResponse {
   review: DailyReview;
   adaptation_candidates: AdaptationCandidate[];
   task_candidates: TaskCandidate[];
+  task_candidate_groups: TaskCandidateGroup[];
 }
 
 export interface GenerateDailyReviewResponse {
@@ -134,6 +163,10 @@ export interface TaskCandidateAcceptResponse {
   task_id: string;
   task_created: boolean;
   duplicate_warning?: DuplicateWarning | null;
+  materialization_option?: MaterializationOption;
+  recommended_option?: MaterializationOption | null;
+  attachment_opportunities?: AttachmentOpportunity[];
+  day_context_warning?: DayContextWarning | null;
 }
 
 export interface AdaptationCandidateAcceptResponse {

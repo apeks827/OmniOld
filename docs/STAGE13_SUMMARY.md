@@ -1,8 +1,7 @@
-# Stage 13: Backend Scope Alignment Summary
+# Stage 13: Backend + Frontend Scope Summary
 
 **Date:** 2026-03-28  
-**Role:** tech-writer  
-**Task:** Update docs to reflect shipped Phases 1-4 backend scope after implementation complete
+**Status:** Phases 1-5 shipped; Phase 6 remains future work
 
 ---
 
@@ -28,9 +27,20 @@
 - `event_attached` grouping is now end-to-end real in daily review payloads
 - **Shipped behavior:** grouped acceptance behavior is NOT yet implemented; Phase 4 only exposes metadata
 
+**Phase 5: Frontend Integration (✅ shipped)**
+- New `AcceptanceModal.vue` for explicit materialization choice
+- `SuggestionsPage.vue` renders grouped sections first, then ungrouped candidates
+- `TaskCandidateCard.vue` shows inline attachment summary and emits accept intent upward
+- Store/API extended to pass/return Stage 13 fields
+- i18n strings added for grouping, modal, attachment summaries, truthful helper text
+- **Shipped behavior:** no page-level day workload banner, no grouped bulk acceptance, no planner-style UI
+- **Shipped behavior:** `create_tomorrow` labeled as "Create (not for today)" with truthful helper text
+- **Shipped behavior:** `attach_to_task` labeled as "Group with {title}" with truthful helper text
+
 **What Did NOT Ship:**
-- Phase 5: Frontend integration (no UI for day context, attachment, or grouped suggestions)
 - Phase 6: Optional LLM enhancement (all behavior remains deterministic-only)
+- Grouped bulk acceptance (Phase 4 metadata is presentation-only)
+- Page-level day-context indicator / workload banner
 
 ---
 
@@ -58,7 +68,7 @@ The main result: **Stage 13 is now explicitly framed as a bounded extension of S
 
 ## How the Three Critic Corrections Were Addressed
 
-### 1. Clarified “Whole-Day Suggestion Generation” scope
+### 1. Clarified "Whole-Day Suggestion Generation" scope
 
 **Problem critic found:** parts of the docs still implied "whole-day optimization" or a bigger planner than intended.
 
@@ -72,7 +82,7 @@ The main result: **Stage 13 is now explicitly framed as a bounded extension of S
   - autonomous replanning
   - full-day plan generation
   - planner replacement behavior
-- Updated the phased plan so Stage 13 no longer contradicts the canonical design with older “optimization” language
+- Updated the phased plan so Stage 13 no longer contradicts the canonical design with older "optimization" language
 
 **Result:** developer handoff is now bounded around enriching the existing generation pipeline, not building a new planner.
 
@@ -122,7 +132,7 @@ The main result: **Stage 13 is now explicitly framed as a bounded extension of S
 
 Yes. A few extra ambiguity cleanups were needed to make the docs internally consistent:
 
-- Replaced leftover “whole-day optimization” framing in the historical phased plan where it still conflicted with the canonical doc
+- Replaced leftover "whole-day optimization" framing in the historical phased plan where it still conflicted with the canonical doc
 - Normalized terminology across docs to use:
   - **day-context-aware suggestions**
   - **recommendation-first**
@@ -143,7 +153,7 @@ Stage 13 is now clearly defined as:
 - bounded in output and materialization
 - implementation-ready without widening scope
 
-It is ready for developer handoff.
+Phases 1-5 are now shipped.
 
 ---
 

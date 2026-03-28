@@ -251,6 +251,43 @@ export const ru = {
       low: "Низкий",
       medium: "Средний",
       high: "Высокий"
+    },
+    grouping: {
+      batchOpportunity: "Пакетная возможность",
+      relatedWork: "Связанная работа",
+      aroundEvent: "Вокруг события"
+    },
+    attachmentTypes: {
+      errandBatch: "пакета дел",
+      relatedWork: "связанной работы",
+      eventAttached: "контекста события"
+    },
+    attachmentSummary: {
+      withTask: "Можно сгруппировать с «{title}» ({type})",
+      contextOnly: "Часть контекста: {type}"
+    },
+    acceptanceModal: {
+      title: "Как создать эту задачу",
+      createToday: "Создать на сегодня",
+      createTodayHelp: "Добавить в список задач на сегодня. Если выбрана сегодняшняя дата обзора, контекст дня будет проверен при создании.",
+      createTomorrow: "Создать (не на сегодня)",
+      createTomorrowHelp: "Добавляет задачу в список без установки срока. Автопланирование не выполняется.",
+      groupWithTask: "Сгруппировать с: {title}",
+      groupWithTaskHelp: "Создаёт отдельную задачу с общим batch-контекстом, а не подзадачу.",
+      attachmentSummaryWithTask: "Найдена возможность типа {type} с задачей «{title}»",
+      attachmentSummaryNoTask: "Найден контекст типа {type}"
+    },
+    materializationOptions: {
+      create_today: "создать на сегодня",
+      create_tomorrow: "создать (не на сегодня)",
+      attach_to_task: "сгруппировать с задачей"
+    },
+    postAccept: {
+      duplicateWarning: "Похожая задача уже существует: {title}",
+      groupedWithTask: "Сгруппировано с {title}",
+      attachedWithSharedBatch: "Создано с общим batch-контекстом",
+      recommendationDiffered: "Система рекомендовала: {option}",
+      dayContextWarning: "Примечание: {reason}"
     }
   },
   dashboard: {

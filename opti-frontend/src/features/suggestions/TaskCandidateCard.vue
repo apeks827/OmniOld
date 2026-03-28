@@ -2,7 +2,15 @@
   <div class="task-card bg-white rounded-lg shadow-sm border border-gray-200 p-4">
     <div class="flex justify-between items-start mb-2 gap-4">
       <div class="min-w-0 flex-1">
-        <h3 class="text-lg font-semibold text-gray-900">{{ candidate.text }}</h3>
+        <div class="flex items-start gap-2">
+          <h3 class="text-lg font-semibold text-gray-900 flex-1">{{ candidate.text }}</h3>
+          <span
+            v-if="groupContextBadge"
+            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800 shrink-0"
+          >
+            {{ groupContextBadge }}
+          </span>
+        </div>
         <div class="flex items-center gap-2 mt-1 flex-wrap">
           <span
             class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium"
@@ -27,11 +35,19 @@
         <p class="text-gray-600 text-sm mt-2">
           {{ candidate.reason_summary }}
         </p>
+        
+        <!-- Inline attachment summary -->
+        <div
+          v-if="attachmentSummary"
+          class="mt-2 text-sm text-blue-700 bg-blue-50 rounded px-2 py-1"
+        >
+          {{ attachmentSummary }}
+        </div>
       </div>
       <div class="flex gap-2 shrink-0">
         <button
           v-if="candidate.status === 'pending'"
-          @click="acceptCandidate"
+          @click="emitAcceptIntent"
           :disabled="loading"
           class="inline-flex items-center px-3 py-1 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700 disabled:opacity-50"
         >
@@ -62,12 +78,13 @@ import type { TaskCandidate, TaskPriority, SuggestionStatus } from '@/types/sugg
 
 interface Props {
   candidate: TaskCandidate
+  groupContext?: string | null
 }
 
 const props = defineProps<Props>()
 const emit = defineEmits<{
-  accepted: [payload: { taskId: string; title: string; duplicateWarning?: { detected: boolean; similar_tasks: { id: string; title: string; created_at: string; similarity_score: number }[] } | null; placementRecommendation?: TaskCandidate['placement_json'] }]
-  failed: [payload: { candidateId: string; title: string; message: string }]
+  acceptIntent: [candidateId: string]
+  dismiss: [candidateId: string]
 }>()
 const suggestionsStore = useSuggestionsStore()
 const { t } = useLanguage()
@@ -102,6 +119,33 @@ const statusLabel = computed(() => {
   return labels[props.candidate.status]
 })
 
+const groupContextBadge = computed(() => props.groupContext ?? null)
+
+const attachmentSummary = computed(() => {
+  const opportunities = props.candidate.attachment_opportunities
+  if (!opportunities || opportunities.length === 0) return null
+
+  const topOpportunity = opportunities.reduce((top, current) =>
+    current.confidence > top.confidence ? current : top
+  )
+
+  const typeLabels: Record<string, string> = {
+    errand_batch: t.value.suggestions.attachmentTypes.errandBatch,
+    related_work: t.value.suggestions.attachmentTypes.relatedWork,
+    event_attached: t.value.suggestions.attachmentTypes.eventAttached
+  }
+
+  const typeLabel = typeLabels[topOpportunity.attachment_type] || topOpportunity.attachment_type
+
+  if (topOpportunity.target_task_title) {
+    return t.value.suggestions.attachmentSummary.withTask
+      .replace('{type}', typeLabel)
+      .replace('{title}', topOpportunity.target_task_title)
+  }
+
+  return t.value.suggestions.attachmentSummary.contextOnly.replace('{type}', typeLabel)
+})
+
 function formatDate(dateString: string): string {
   return new Date(dateString).toLocaleDateString(undefined, {
     month: 'short',
@@ -110,25 +154,8 @@ function formatDate(dateString: string): string {
   })
 }
 
-async function acceptCandidate() {
-  if (loading.value) return
-  loading.value = true
-  try {
-    const result = await suggestionsStore.acceptTaskCandidate(props.candidate.id)
-    if (result) {
-      emit('accepted', {
-        taskId: result.taskId,
-        title: props.candidate.text,
-        duplicateWarning: result.duplicateWarning ?? null,
-        placementRecommendation: result.placementRecommendation ?? null,
-      })
-    }
-  } catch (error: any) {
-    const message = error?.message || 'Unknown error'
-    emit('failed', { candidateId: props.candidate.id, title: props.candidate.text, message })
-  } finally {
-    loading.value = false
-  }
+function emitAcceptIntent() {
+  emit('acceptIntent', props.candidate.id)
 }
 
 async function dismissCandidate() {
@@ -136,6 +163,7 @@ async function dismissCandidate() {
   loading.value = true
   try {
     await suggestionsStore.dismissTaskCandidate(props.candidate.id)
+    emit('dismiss', props.candidate.id)
   } finally {
     loading.value = false
   }
