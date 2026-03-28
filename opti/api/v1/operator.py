@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, time, timedelta
-from typing import Literal, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 
+from opti.api.auth import require_telegram_auth
 from opti.api.deps import (
     get_calendar_repository,
     get_db_connection,
@@ -19,6 +20,8 @@ from opti.core.errors import ConflictError
 from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.inbox.repository import InboxRepository
 from opti.domains.inbox.service import InboxService
+from opti.domains.notifications.models import NotificationType
+from opti.domains.notifications.repository import NotificationRepository
 from opti.domains.operator.actions import (
     OperatorActionRequest,
     OperatorActionResponse,
@@ -79,19 +82,29 @@ class OperatorCalendarItem(BaseModel):
     source: str
 
 
-class OperatorSuggestionItem(BaseModel):
-    id: str
-    kind: Literal["adaptation", "task_candidate"]
-    text: str
-    status: str
+class OperatorDailyReviewSummary(BaseModel):
+    exists: bool
+    review_id: Optional[str] = None
+    pending_suggestions_count: int
+
+
+class OperatorNotificationStatus(BaseModel):
+    has_notification: bool
+    id: Optional[str] = None
+    type: Optional[str] = None
+    status: Optional[str] = None
+    created_at: Optional[str] = None
+    delivered_at: Optional[str] = None
+    error_message: Optional[str] = None
 
 
 class OperatorTodayResponse(BaseModel):
     date: str
     tasks: list[OperatorTaskItem]
     calendar: list[OperatorCalendarItem]
-    suggestions: list[OperatorSuggestionItem]
     inbox_count: int
+    daily_review: OperatorDailyReviewSummary
+    notification_status: OperatorNotificationStatus
 
 
 class OperatorInboxResponse(BaseModel):
@@ -117,6 +130,7 @@ def _end_of_day(target_date: date) -> datetime:
 async def operator_capture(
     request: OperatorCaptureRequest,
     inbox_service: InboxService = Depends(get_inbox_service),
+    auth_data: dict = Depends(require_telegram_auth),
 ):
     source_value = f"operator:{request.surface}"
 
@@ -170,6 +184,7 @@ async def operator_inbox(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     inbox_service: InboxService = Depends(get_inbox_service),
+    auth_data: dict = Depends(require_telegram_auth),
 ):
     items = await inbox_service.repository.list_operator_items(limit=limit, offset=offset)
     total = await inbox_service.repository.count_operator_items()
@@ -196,12 +211,14 @@ async def operator_today(
     task_repo: TaskRepository = Depends(get_task_repository),
     calendar_repo: CalendarRepository = Depends(get_calendar_repository),
     conn=Depends(get_db_connection),
+    auth_data: dict = Depends(require_telegram_auth),
 ):
     inbox_repo = InboxRepository(conn)
+    suggestions_repo = SuggestionsRepository(conn)
+    notification_repo = NotificationRepository(conn)
     resolved_date = target_date or date.today()
     start_of_day = _start_of_day(resolved_date)
     end_of_day = _end_of_day(resolved_date)
-    suggestions_repo = SuggestionsRepository(conn)
 
     tasks = await task_repo.list_tasks(limit=200, offset=0)
     day_tasks = [
@@ -220,7 +237,7 @@ async def operator_today(
     )
 
     review = await suggestions_repo.get_daily_review_by_date(resolved_date.isoformat())
-    suggestion_items: list[OperatorSuggestionItem] = []
+    pending_suggestions_count = 0
     if review:
         adaptation_candidates = await suggestions_repo.list_adaptation_candidates(
             review.id,
@@ -230,24 +247,12 @@ async def operator_today(
             review.id,
             status=SuggestionStatus.PENDING,
         )
-        suggestion_items.extend(
-            OperatorSuggestionItem(
-                id=candidate.id,
-                kind="adaptation",
-                text=candidate.proposed_change,
-                status=candidate.status.value,
-            )
-            for candidate in adaptation_candidates[:5]
-        )
-        suggestion_items.extend(
-            OperatorSuggestionItem(
-                id=candidate.id,
-                kind="task_candidate",
-                text=candidate.text,
-                status=candidate.status.value,
-            )
-            for candidate in task_candidates[:5]
-        )
+        pending_suggestions_count = len(adaptation_candidates) + len(task_candidates)
+
+    latest_notification = await notification_repo.get_latest_notification_for_date(
+        NotificationType.MORNING_BRIEF,
+        resolved_date.isoformat(),
+    )
 
     inbox_count = await inbox_repo.count_operator_items_for_day(resolved_date)
 
@@ -274,8 +279,27 @@ async def operator_today(
             )
             for slot in slots[:10]
         ],
-        suggestions=suggestion_items[:10],
         inbox_count=inbox_count,
+        daily_review=OperatorDailyReviewSummary(
+            exists=review is not None,
+            review_id=review.id if review else None,
+            pending_suggestions_count=pending_suggestions_count,
+        ),
+        notification_status=OperatorNotificationStatus(
+            has_notification=latest_notification is not None,
+            id=latest_notification.id if latest_notification else None,
+            type=latest_notification.type.value if latest_notification else None,
+            status=latest_notification.status.value if latest_notification else None,
+            created_at=(
+                latest_notification.created_at.isoformat() if latest_notification else None
+            ),
+            delivered_at=(
+                latest_notification.delivered_at.isoformat()
+                if latest_notification and latest_notification.delivered_at
+                else None
+            ),
+            error_message=latest_notification.error_message if latest_notification else None,
+        ),
     )
 
 
@@ -283,6 +307,7 @@ async def operator_today(
 async def operator_actions(
     request: OperatorActionRequest,
     conn=Depends(get_db_connection),
+    auth_data: dict = Depends(require_telegram_auth),
 ):
     service = build_operator_action_service(conn)
     result = await service.execute(request)

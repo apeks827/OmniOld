@@ -1,12 +1,16 @@
 """Notification repository (SQL only)."""
 
 from datetime import datetime
-from typing import Optional, List, Any
+from typing import Any, List, Optional
 
 import aiosqlite
 
-from opti.domains.notifications.models import Notification, NotificationStatus, NotificationType
 from opti.core.errors import DatabaseError, NotFoundError
+from opti.domains.notifications.models import (
+    Notification,
+    NotificationStatus,
+    NotificationType,
+)
 
 
 def _to_iso(dt: Optional[datetime]) -> Optional[str]:
@@ -40,7 +44,9 @@ class NotificationRepository:
             error_message=row["error_message"],
         )
 
-    async def create_notification(self, notification: Notification, *, commit: bool = True) -> Notification:
+    async def create_notification(
+        self, notification: Notification, *, commit: bool = True
+    ) -> Notification:
         """Create a new notification record."""
         try:
             query = """
@@ -99,7 +105,7 @@ class NotificationRepository:
                 await self.connection.commit()
 
             if cursor.rowcount == 0:
-                raise NotFoundError(f"Notification not found", {"id": notification_id})
+                raise NotFoundError("Notification not found", {"id": notification_id})
         except NotFoundError:
             raise
         except Exception as e:
@@ -149,3 +155,31 @@ class NotificationRepository:
             return [self._row_to_notification(row) for row in rows]
         except Exception as e:
             raise DatabaseError(f"Failed to list notifications: {e}")
+
+    async def get_latest_notification_for_date(
+        self,
+        notification_type: NotificationType,
+        target_date: str,
+    ) -> Optional[Notification]:
+        """Get the latest notification of a given type for a specific date."""
+        try:
+            query = """
+                SELECT * FROM notifications
+                WHERE type = ?
+                AND date(created_at) = date(?)
+                ORDER BY created_at DESC
+                LIMIT 1
+            """
+            self.connection.row_factory = aiosqlite.Row
+            cursor = await self.connection.execute(
+                query,
+                (notification_type.value, target_date),
+            )
+            row = await cursor.fetchone()
+
+            if not row:
+                return None
+
+            return self._row_to_notification(row)
+        except Exception as e:
+            raise DatabaseError(f"Failed to get latest notification for date: {e}")

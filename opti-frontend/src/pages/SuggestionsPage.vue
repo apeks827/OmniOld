@@ -194,7 +194,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useSuggestionsStore } from '@/stores/suggestions'
 import { useLanguage } from '@/composables/useLanguage'
 import { getLocalDateString } from '@/utils/date'
@@ -212,8 +213,16 @@ import type {
 
 const suggestionsStore = useSuggestionsStore()
 const { t, currentLanguage } = useLanguage()
+const route = useRoute()
+const router = useRouter()
 
-const selectedDate = ref<string>(getLocalDateString())
+function resolveRouteDate(value: unknown): string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value
+    : getLocalDateString()
+}
+
+const selectedDate = ref<string>(resolveRouteDate(route.query.date))
 
 const toastVisible = ref(false)
 const toastMessage = ref('')
@@ -362,7 +371,12 @@ async function handleGenerate() {
 }
 
 async function handleDateChange() {
-  await suggestionsStore.fetchDailyReview(selectedDate.value)
+  await router.replace({
+    query: {
+      ...route.query,
+      date: selectedDate.value,
+    },
+  })
 }
 
 async function handleAcceptAdaptation(id: string) {
@@ -470,11 +484,31 @@ async function handleDismissTask(id: string) {
   await suggestionsStore.dismissTaskCandidate(id)
 }
 
+watch(
+  () => route.query.date,
+  async (newDate) => {
+    const resolved = resolveRouteDate(newDate)
+    if (selectedDate.value !== resolved) {
+      selectedDate.value = resolved
+    }
+
+    try {
+      await suggestionsStore.fetchDailyReview(resolved)
+    } catch (e) {
+      console.log('No existing review for selected date')
+    }
+  },
+  { immediate: true }
+)
+
 onMounted(async () => {
-  try {
-    await suggestionsStore.fetchDailyReview(selectedDate.value)
-  } catch (e) {
-    console.log('No existing review for today')
+  if (route.query.date === undefined) {
+    await router.replace({
+      query: {
+        ...route.query,
+        date: selectedDate.value,
+      },
+    })
   }
 })
 </script>

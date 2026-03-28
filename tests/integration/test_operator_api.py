@@ -7,9 +7,12 @@ from datetime import datetime
 import pytest
 from httpx import AsyncClient
 
+from opti.api.auth import SESSION_COOKIE_NAME, create_session_token
 from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.inbox.models import InboxItemStatus
 from opti.domains.inbox.repository import InboxRepository
+from opti.domains.notifications.models import Notification, NotificationStatus, NotificationType
+from opti.domains.notifications.repository import NotificationRepository
 from opti.domains.suggestions.models import (
     AdaptationActionSpec,
     AdaptationActionType,
@@ -23,6 +26,14 @@ from opti.domains.suggestions.models import (
 from opti.domains.suggestions.repository import SuggestionsRepository
 from opti.domains.tasks.models import TaskPriority, TaskStatus
 from opti.domains.tasks.repository import TaskRepository
+
+TEST_AUTH_COOKIES = {SESSION_COOKIE_NAME: create_session_token("105517177")}
+
+
+@pytest.fixture(autouse=True)
+def _authenticate_operator_client(async_client: AsyncClient) -> None:
+    """Attach a valid Telegram session cookie for operator endpoints."""
+    async_client.cookies.set(SESSION_COOKIE_NAME, TEST_AUTH_COOKIES[SESSION_COOKIE_NAME])
 
 
 @pytest.mark.asyncio
@@ -212,6 +223,7 @@ async def test_operator_today_returns_compact_domain_summary(async_client: Async
     task_repo = TaskRepository(test_db)
     calendar_repo = CalendarRepository(test_db)
     suggestions_repo = SuggestionsRepository(test_db)
+    notification_repo = NotificationRepository(test_db)
 
     await task_repo.create_task(
         title="Finish Stage 11 pass",
@@ -279,24 +291,30 @@ async def test_operator_today_returns_compact_domain_summary(async_client: Async
         )
     )
 
-    today_capture = await async_client.post(
-        "/api/v1/operator/capture",
-        json={"text": "Inbox thing", "surface": "telegram", "source_ref": "telegram:message:99"},
+    morning_notification = Notification(
+        id="notif-morning-1",
+        type=NotificationType.MORNING_BRIEF,
+        recipient="user@example.com",
+        channel="telegram",
+        payload_json='{"message": "Good morning"}',
+        status=NotificationStatus.DELIVERED,
+        orchestration_run_id=None,
+        created_at=datetime(2026, 3, 27, 6, 0, 0),
+        delivered_at=datetime(2026, 3, 27, 6, 0, 15),
     )
-    older_capture = await async_client.post(
-        "/api/v1/operator/capture",
-        json={
-            "text": "Older inbox thing",
-            "surface": "telegram",
-            "source_ref": "telegram:message:100",
-        },
-    )
-    assert today_capture.status_code == 202
-    assert older_capture.status_code == 202
+    await notification_repo.create_notification(morning_notification)
 
     inbox_repo = InboxRepository(test_db)
-    today_item = await inbox_repo.get_item_by_id(today_capture.json()["inbox_item_id"])
-    older_item = await inbox_repo.get_item_by_id(older_capture.json()["inbox_item_id"])
+    today_item = await inbox_repo.create_item(
+        text="Inbox thing",
+        source="operator:telegram",
+        operator_source_ref="telegram:message:99",
+    )
+    older_item = await inbox_repo.create_item(
+        text="Older inbox thing",
+        source="operator:telegram",
+        operator_source_ref="telegram:message:100",
+    )
     await inbox_repo.update_item(
         today_item.id,
         created_at="2026-03-27T08:00:00",
@@ -317,7 +335,10 @@ async def test_operator_today_returns_compact_domain_summary(async_client: Async
         updated_at="2026-03-27T09:00:00",
     )
 
-    response = await async_client.get("/api/v1/operator/today", params={"date": "2026-03-27"})
+    response = await async_client.get(
+        "/api/v1/operator/today",
+        params={"date": "2026-03-27"},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -329,13 +350,30 @@ async def test_operator_today_returns_compact_domain_summary(async_client: Async
     assert data["calendar"][0]["source"] == "opti"
     assert data["calendar"][1]["title"] == "Imported Apple event"
     assert data["calendar"][1]["source"] == "apple_calendar"
-    assert {item["kind"] for item in data["suggestions"]} == {"adaptation", "task_candidate"}
+    assert "suggestions" not in data
     assert data["inbox_count"] == 1
+    assert data["daily_review"] == {
+        "exists": True,
+        "review_id": "review-1",
+        "pending_suggestions_count": 2,
+    }
+    assert data["notification_status"] == {
+        "has_notification": True,
+        "id": "notif-morning-1",
+        "type": "morning_brief",
+        "status": "delivered",
+        "created_at": "2026-03-27T06:00:00",
+        "delivered_at": "2026-03-27T06:00:15",
+        "error_message": None,
+    }
 
 
 @pytest.mark.asyncio
 async def test_operator_today_rejects_malformed_date(async_client: AsyncClient):
-    response = await async_client.get("/api/v1/operator/today", params={"date": "not-a-date"})
+    response = await async_client.get(
+        "/api/v1/operator/today",
+        params={"date": "not-a-date"},
+    )
 
     assert response.status_code == 422
 

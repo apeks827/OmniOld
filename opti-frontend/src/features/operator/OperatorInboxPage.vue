@@ -29,14 +29,10 @@
             <p class="mt-1 text-sm text-gray-700">{{ todayDateLabel }}</p>
           </div>
 
-          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div class="rounded-xl bg-gray-50 px-3 py-2">
               <div class="text-xs text-gray-500">{{ t.operator.summaryTasks }}</div>
               <div class="mt-1 text-lg font-semibold text-gray-900">{{ today.tasks.length }}</div>
-            </div>
-            <div class="rounded-xl bg-gray-50 px-3 py-2">
-              <div class="text-xs text-gray-500">{{ t.operator.summarySuggestions }}</div>
-              <div class="mt-1 text-lg font-semibold text-gray-900">{{ today.suggestions.length }}</div>
             </div>
             <div class="rounded-xl bg-gray-50 px-3 py-2">
               <div class="text-xs text-gray-500">{{ t.operator.summaryCalendar }}</div>
@@ -72,7 +68,45 @@
         </div>
       </div>
 
-      <div v-else class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(320px,0.75fr)]">
+      <template v-else>
+        <section v-if="today.notification_status.has_notification" class="rounded-2xl border border-gray-200 bg-white shadow-sm">
+          <div class="border-b border-gray-100 px-5 py-4">
+            <h2 class="text-base font-semibold text-gray-900">{{ t.operator.notificationStatusTitle }}</h2>
+            <p class="mt-1 text-sm text-gray-500">{{ t.operator.notificationStatusSubtitle }}</p>
+          </div>
+          <div class="px-5 py-4">
+            <div class="space-y-2">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium" :class="notificationStatusClass">
+                  {{ notificationStatusLabel }}
+                </span>
+              </div>
+              <p v-if="today.notification_status.delivered_at" class="text-xs text-gray-500">
+                {{ t.operator.notificationDeliveredAt }}: {{ formatNotificationTime(today.notification_status.delivered_at) }}
+              </p>
+              <p v-if="today.notification_status.error_message" class="text-xs text-red-600">
+                {{ today.notification_status.error_message }}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="today.daily_review.exists" class="rounded-2xl border border-blue-200 bg-blue-50 shadow-sm">
+          <div class="px-5 py-4">
+            <h2 class="text-base font-semibold text-blue-900">{{ t.operator.dailyReviewTitle }}</h2>
+            <p class="mt-1 text-sm text-blue-700">
+              {{ dailyReviewSummaryText }}
+            </p>
+            <router-link
+              :to="`/suggestions?date=${today.date}`"
+              class="mt-4 inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700"
+            >
+              {{ t.operator.reviewSuggestionsCta }}
+            </router-link>
+          </div>
+        </section>
+
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(320px,0.75fr)]">
         <section class="space-y-6">
           <div class="rounded-2xl border border-gray-200 bg-white shadow-sm">
             <div class="flex items-center justify-between border-b border-gray-100 px-5 py-4">
@@ -158,42 +192,6 @@
 
           <section class="rounded-2xl border border-gray-200 bg-white shadow-sm">
             <div class="border-b border-gray-100 px-5 py-4">
-              <h2 class="text-base font-semibold text-gray-900">{{ t.operator.suggestionsTitle }}</h2>
-              <p class="mt-1 text-sm text-gray-500">{{ t.operator.suggestionsSubtitle }}</p>
-            </div>
-            <div v-if="today.suggestions.length === 0" class="px-5 py-6 text-sm text-gray-500">
-              {{ t.operator.suggestionsEmpty }}
-            </div>
-            <ul v-else class="divide-y divide-gray-100">
-              <li v-for="suggestion in today.suggestions" :key="suggestion.id" class="px-5 py-4">
-                <p class="text-sm leading-6 text-gray-900">{{ suggestion.text }}</p>
-                <div class="mt-2 flex items-center gap-2 text-xs text-gray-500">
-                  <span class="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-600">{{ suggestionKindLabel(suggestion.kind) }}</span>
-                </div>
-                <div class="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    class="inline-flex items-center justify-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
-                    :disabled="busyTargetId === suggestion.id"
-                    @click="acceptSuggestion(suggestion.id, suggestion.kind)"
-                  >
-                    {{ busyTargetId === suggestion.id ? t.operator.working : t.suggestions.accept }}
-                  </button>
-                  <button
-                    type="button"
-                    class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    :disabled="busyTargetId === suggestion.id"
-                    @click="dismissSuggestion(suggestion.id, suggestion.kind)"
-                  >
-                    {{ busyTargetId === suggestion.id ? t.operator.working : t.suggestions.dismiss }}
-                  </button>
-                </div>
-              </li>
-            </ul>
-          </section>
-
-          <section class="rounded-2xl border border-gray-200 bg-white shadow-sm">
-            <div class="border-b border-gray-100 px-5 py-4">
               <h2 class="text-base font-semibold text-gray-900">{{ t.operator.calendarTitle }}</h2>
               <p class="mt-1 text-sm text-gray-500">{{ t.operator.calendarSubtitle }}</p>
             </div>
@@ -215,14 +213,15 @@
             </ul>
           </section>
         </aside>
-      </div>
+        </div>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import type { OperatorInboxItem, OperatorSuggestionKind, OperatorTodayResponse } from '@/api/operator'
+import type { OperatorInboxItem, OperatorTodayResponse } from '@/api/operator'
 import { operatorApi } from '@/api/operator'
 import { useLanguage } from '@/composables/useLanguage'
 import OperatorCaptureBar from '@/features/operator/OperatorCaptureBar.vue'
@@ -238,8 +237,21 @@ const today = ref<OperatorTodayResponse>({
   date: new Date().toISOString().split('T')[0],
   tasks: [],
   calendar: [],
-  suggestions: [],
-  inbox_count: 0
+  inbox_count: 0,
+  daily_review: {
+    exists: false,
+    review_id: null,
+    pending_suggestions_count: 0
+  },
+  notification_status: {
+    has_notification: false,
+    id: null,
+    type: null,
+    status: null,
+    created_at: null,
+    delivered_at: null,
+    error_message: null
+  }
 })
 
 const inbox = ref<InboxState>({ items: [], total: 0 })
@@ -266,6 +278,30 @@ const todayDateLabel = computed(() => {
     month: 'long',
     day: 'numeric'
   })
+})
+
+const dailyReviewSummaryText = computed(() => {
+  const count = today.value.daily_review.pending_suggestions_count
+  if (count === 0) {
+    return t.value.operator.dailyReviewNoSuggestions
+  }
+  return t.value.operator.dailyReviewHasSuggestions.replace('{count}', String(count))
+})
+
+const notificationStatusClass = computed(() => {
+  const status = today.value.notification_status.status
+  if (status === 'delivered') return 'bg-green-100 text-green-800'
+  if (status === 'failed') return 'bg-red-100 text-red-800'
+  if (status === 'pending') return 'bg-yellow-100 text-yellow-800'
+  return 'bg-gray-100 text-gray-800'
+})
+
+const notificationStatusLabel = computed(() => {
+  const status = today.value.notification_status.status
+  if (status === 'delivered') return t.value.operator.notificationDelivered
+  if (status === 'failed') return t.value.operator.notificationFailed
+  if (status === 'pending') return t.value.operator.notificationPending
+  return t.value.operator.notificationUnknown
 })
 
 function setFeedback(message: string, tone: 'neutral' | 'success' | 'error' = 'neutral') {
@@ -356,54 +392,6 @@ async function discardInboxItem(itemId: string) {
   await refreshAll()
 }
 
-async function acceptSuggestion(id: string, kind: OperatorSuggestionKind) {
-  busyTargetId.value = id
-  const { data, error } = await operatorApi.act({
-    action: kind === 'task_candidate'
-      ? 'suggestion.task_candidate.set_status'
-      : 'suggestion.adaptation_candidate.set_status',
-    target_type: kind === 'task_candidate' ? 'task_candidate' : 'adaptation_candidate',
-    target_id: id,
-    payload: { status: 'accepted' }
-  })
-  busyTargetId.value = null
-
-  if (error) {
-    setFeedback(error.details?.status === 409 ? t.value.operator.acceptConflict : error.message, 'error')
-    return
-  }
-
-  setFeedback(
-    data?.result.status === 'noop' ? t.value.operator.noopSuggestionAccepted : t.value.operator.suggestionAccepted,
-    'neutral'
-  )
-  await refreshAll()
-}
-
-async function dismissSuggestion(id: string, kind: OperatorSuggestionKind) {
-  busyTargetId.value = id
-  const { data, error } = await operatorApi.act({
-    action: kind === 'task_candidate'
-      ? 'suggestion.task_candidate.set_status'
-      : 'suggestion.adaptation_candidate.set_status',
-    target_type: kind === 'task_candidate' ? 'task_candidate' : 'adaptation_candidate',
-    target_id: id,
-    payload: { status: 'dismissed' }
-  })
-  busyTargetId.value = null
-
-  if (error) {
-    setFeedback(error.details?.status === 409 ? t.value.operator.dismissConflict : error.message, 'error')
-    return
-  }
-
-  setFeedback(
-    data?.result.status === 'noop' ? t.value.operator.noopSuggestionDismissed : t.value.operator.suggestionDismissed,
-    'neutral'
-  )
-  await refreshAll()
-}
-
 function priorityClass(priority: string) {
   const classes: Record<string, string> = {
     low: 'bg-gray-100 text-gray-700',
@@ -417,10 +405,6 @@ function priorityClass(priority: string) {
 
 function priorityLabel(priority: string) {
   return t.value.priority[priority as keyof typeof t.value.priority] || priority
-}
-
-function suggestionKindLabel(kind: OperatorSuggestionKind) {
-  return kind === 'task_candidate' ? t.value.operator.kindTaskCandidate : t.value.operator.kindAdaptation
 }
 
 function sourceLabel(source: string) {
@@ -453,6 +437,14 @@ function calendarTimeLabel(start: string, end: string, allDay: boolean) {
   const endDate = new Date(end)
 
   return `${startDate.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}–${endDate.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`
+}
+
+function formatNotificationTime(isoString: string) {
+  const locale = currentLanguage.value === 'ru' ? 'ru-RU' : 'en-US'
+  return new Date(isoString).toLocaleString(locale, {
+    hour: '2-digit',
+    minute: '2-digit'
+  })
 }
 
 function relativeTime(value: string) {

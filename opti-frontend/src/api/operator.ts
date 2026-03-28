@@ -2,7 +2,6 @@ import apiClient, { toApiError } from '@/api/client'
 import type { ApiError } from '@/types/api'
 
 export type OperatorSurface = 'web' | 'telegram'
-export type OperatorSuggestionKind = 'adaptation' | 'task_candidate'
 export type OperatorActionName =
   | 'task.complete'
   | 'inbox.discard'
@@ -44,19 +43,29 @@ export interface OperatorCalendarItem {
   source: string
 }
 
-export interface OperatorSuggestionItem {
-  id: string
-  kind: OperatorSuggestionKind
-  text: string
-  status: string
+export interface OperatorDailyReviewSummary {
+  exists: boolean
+  review_id: string | null
+  pending_suggestions_count: number
+}
+
+export interface OperatorNotificationStatus {
+  has_notification: boolean
+  id: string | null
+  type: string | null
+  status: 'pending' | 'delivered' | 'failed' | null
+  created_at: string | null
+  delivered_at: string | null
+  error_message: string | null
 }
 
 export interface OperatorTodayResponse {
   date: string
   tasks: OperatorTaskItem[]
   calendar: OperatorCalendarItem[]
-  suggestions: OperatorSuggestionItem[]
   inbox_count: number
+  daily_review: OperatorDailyReviewSummary
+  notification_status: OperatorNotificationStatus
 }
 
 export interface OperatorInboxResponse {
