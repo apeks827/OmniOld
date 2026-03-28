@@ -13,6 +13,7 @@ from opti.domains.calendar.service import CalendarService
 from opti.domains.inbox.models import InboxItemStatus
 from opti.domains.inbox.service import InboxService
 from opti.domains.suggestions.adaptation_candidate_service import AdaptationCandidateService
+from opti.domains.suggestions.enrichment import TaskEnrichmentService
 from opti.domains.suggestions.models import SuggestionStatus
 from opti.domains.suggestions.repository import SuggestionsRepository
 from opti.domains.suggestions.task_candidate_service import TaskCandidateService
@@ -107,11 +108,13 @@ class OperatorActionService:
         inbox_service: InboxService,
         suggestions_repository: SuggestionsRepository,
         calendar_service: CalendarService,
+        enrichment_service: TaskEnrichmentService,
     ) -> None:
         self.task_service = task_service
         self.inbox_service = inbox_service
         self.suggestions_repository = suggestions_repository
         self.calendar_service = calendar_service
+        self.enrichment_service = enrichment_service
 
     async def execute(self, request: OperatorActionRequest) -> OperatorActionResult:
         self._validate_action_target_combination(request)
@@ -243,6 +246,7 @@ class OperatorActionService:
         materialization_service = TaskCandidateService(
             suggestions_repository=self.suggestions_repository,
             task_service=self.task_service,
+            enrichment_service=self.enrichment_service,
         )
         try:
             result = await materialization_service.accept_and_materialize(candidate.id)
@@ -361,13 +365,17 @@ def build_operator_action_service(connection) -> OperatorActionService:
     from opti.domains.inbox.repository import InboxRepository
     from opti.domains.tasks.repository import TaskRepository
 
+    from opti.core.llm_service import LLMService
+
     task_service = TaskService(TaskRepository(connection))
     inbox_service = InboxService(InboxRepository(connection))
     suggestions_repository = SuggestionsRepository(connection)
     calendar_service = CalendarService(CalendarRepository(connection))
+    enrichment_service = TaskEnrichmentService(LLMService())
     return OperatorActionService(
         task_service=task_service,
         inbox_service=inbox_service,
         suggestions_repository=suggestions_repository,
         calendar_service=calendar_service,
+        enrichment_service=enrichment_service,
     )

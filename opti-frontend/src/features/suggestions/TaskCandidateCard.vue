@@ -56,7 +56,6 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
 import { useSuggestionsStore } from '@/stores/suggestions'
 import { useLanguage } from '@/composables/useLanguage'
 import type { TaskCandidate, TaskPriority, SuggestionStatus } from '@/types/suggestion'
@@ -66,7 +65,10 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const router = useRouter()
+const emit = defineEmits<{
+  accepted: [payload: { taskId: string; title: string }]
+  failed: [payload: { candidateId: string; title: string; message: string }]
+}>()
 const suggestionsStore = useSuggestionsStore()
 const { t } = useLanguage()
 const loading = ref(false)
@@ -114,8 +116,11 @@ async function acceptCandidate() {
   try {
     const taskId = await suggestionsStore.acceptTaskCandidate(props.candidate.id)
     if (taskId) {
-      router.push(`/tasks?task=${taskId}`)
+      emit('accepted', { taskId, title: props.candidate.text })
     }
+  } catch (error: any) {
+    const message = error?.message || 'Unknown error'
+    emit('failed', { candidateId: props.candidate.id, title: props.candidate.text, message })
   } finally {
     loading.value = false
   }

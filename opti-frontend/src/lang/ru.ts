@@ -141,7 +141,9 @@ export const ru = {
     contactSupport: "Обратитесь в поддержку",
     viewAll: "Смотреть все",
     selected: "выбрано",
-    deselect: "Снять выделение"
+    deselect: "Снять выделение",
+    taskCreated: "Задача создана: {title}",
+    view: "Посмотреть"
   },
   validation: {
     required: "Обязательное поле",
@@ -220,6 +222,7 @@ export const ru = {
     pending: "Ожидает",
     viewTask: "Открыть задачу",
     viewCalendarSlot: "Открыть слот календаря",
+    taskAcceptFailed: "Не удалось принять задачу: {title}",
     calendarSlotOpened: "Открыт материализованный слот календаря.",
     cannotAccept: "Нельзя принять автоматически",
     cannotAcceptHint: "Эту адаптацию пока можно только просмотреть — автоматическое принятие недоступно.",
@@ -412,5 +415,14 @@ export const ru = {
       dailyReviewUpdated: "Обновлён дневной обзор",
       stepCompleted: "Шаг завершён"
     }
+  },
+  auth: {
+    title: "Доступ ограничен",
+    description: "Эта часть приложения доступна только через Telegram WebApp.",
+    telegramOnly: "Доступ к этому разделу ограничен только для пользователей Telegram.",
+    step1: "Откройте приложение Telegram на вашем устройстве.",
+    step2: "Перейдите к боту, который предоставляет доступ к этому приложению.",
+    step3: "Запустите WebApp изнутри Telegram, чтобы получить доступ.",
+    backToHome: "Вернуться на главную"
   }
 };

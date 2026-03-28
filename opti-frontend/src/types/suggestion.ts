@@ -75,6 +75,8 @@ export interface TaskCandidate {
   reason_summary: string;
   status: SuggestionStatus;
   materialized_task_id: string | null;
+  estimated_duration_minutes: number | null;
+  tags: string[] | null;
   created_at: string;
 }
 

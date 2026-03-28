@@ -342,6 +342,9 @@ class SuggestionsRepository:
     # ------------------
 
     def _row_to_task_candidate(self, row: aiosqlite.Row) -> TaskCandidate:
+        tags_raw = row["tags"] if "tags" in row.keys() else None
+        tags = _deserialize_str_list(tags_raw) if tags_raw else None
+
         return TaskCandidate(
             id=row["id"],
             review_id=row["review_id"],
@@ -351,6 +354,7 @@ class SuggestionsRepository:
             status=SuggestionStatus(row["status"]),
             materialized_task_id=row["materialized_task_id"],
             estimated_duration_minutes=row["estimated_duration_minutes"],
+            tags=tags,
             created_at=_from_iso(row["created_at"]) or datetime.now()
         )
 
@@ -360,9 +364,9 @@ class SuggestionsRepository:
                 INSERT INTO task_candidates (
                     id, review_id, text, priority,
                     reason_summary, status, materialized_task_id,
-                    estimated_duration_minutes, created_at
+                    estimated_duration_minutes, tags, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
             params = [
                 candidate.id,
@@ -373,6 +377,7 @@ class SuggestionsRepository:
                 candidate.status.value,
                 candidate.materialized_task_id,
                 candidate.estimated_duration_minutes,
+                _serialize_list(candidate.tags or []) if candidate.tags is not None else None,
                 _to_iso(candidate.created_at)
             ]
 
@@ -438,7 +443,9 @@ class SuggestionsRepository:
         self,
         candidate_id: str,
         status: SuggestionStatus,
-        materialized_task_id: Optional[str]
+        materialized_task_id: Optional[str],
+        *,
+        commit: bool = True,
     ) -> None:
         """Update task candidate status and materialized_task_id atomically."""
         try:
@@ -447,7 +454,8 @@ class SuggestionsRepository:
                 query,
                 (status.value, materialized_task_id, candidate_id)
             )
-            await self.connection.commit()
+            if commit:
+                await self.connection.commit()
 
             if cursor.rowcount == 0:
                 raise NotFoundError("Task candidate not found", {"candidate_id": candidate_id})
@@ -455,3 +463,67 @@ class SuggestionsRepository:
             raise
         except Exception as e:
             raise DatabaseError(f"Failed to update task candidate materialization: {e}")
+
+    async def update_task_candidate_tags(
+        self,
+        candidate_id: str,
+        tags: Optional[List[str]],
+        *,
+        commit: bool = True
+    ) -> None:
+        """Update task candidate tags."""
+        try:
+            query = "UPDATE task_candidates SET tags = ? WHERE id = ?"
+            cursor = await self.connection.execute(
+                query,
+                (_serialize_list(tags) if tags is not None else None, candidate_id)
+            )
+            if commit:
+                await self.connection.commit()
+
+            if cursor.rowcount == 0:
+                raise NotFoundError("Task candidate not found", {"candidate_id": candidate_id})
+        except NotFoundError:
+            raise
+        except Exception as e:
+            raise DatabaseError(f"Failed to update task candidate tags: {e}")
+
+    async def update_task_candidate_duration(
+        self,
+        candidate_id: str,
+        duration_minutes: Optional[int],
+        *,
+        commit: bool = True
+    ) -> None:
+        """Update task candidate duration."""
+        try:
+            query = "UPDATE task_candidates SET estimated_duration_minutes = ? WHERE id = ?"
+            cursor = await self.connection.execute(
+                query,
+                (duration_minutes, candidate_id)
+            )
+            if commit:
+                await self.connection.commit()
+
+            if cursor.rowcount == 0:
+                raise NotFoundError("Task candidate not found", {"candidate_id": candidate_id})
+        except NotFoundError:
+            raise
+        except Exception as e:
+            raise DatabaseError(f"Failed to update task candidate duration: {e}")
+
+    async def find_task_by_title(self, title: str) -> Optional[Any]:
+        """Find existing task by exact title match (case-insensitive) for duplicate guard."""
+        try:
+            query = "SELECT id FROM tasks WHERE LOWER(title) = LOWER(?) LIMIT 1"
+            cursor = await self.connection.execute(query, (title,))
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            # Return minimal object with id
+            class TaskStub:
+                def __init__(self, task_id: str):
+                    self.id = task_id
+            return TaskStub(row[0])
+        except Exception as e:
+            raise DatabaseError(f"Failed to find task by title: {e}")

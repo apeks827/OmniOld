@@ -184,8 +184,8 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
         const acceptResponse = response as TaskCandidateAcceptResponse
         const index = taskCandidates.value.findIndex((candidate) => candidate.id === id)
         if (index !== -1) {
-          taskCandidates.value[index].status = 'accepted'
-          taskCandidates.value[index].materialized_task_id = acceptResponse.task_id
+          // Update with the full returned candidate instead of partial mutation
+          taskCandidates.value[index] = acceptResponse.candidate
         }
         return acceptResponse.task_id
       }

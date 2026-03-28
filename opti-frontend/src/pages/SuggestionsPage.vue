@@ -144,7 +144,8 @@
               v-for="candidate in pendingTaskCandidates"
               :key="candidate.id"
               :candidate="candidate"
-              @accept="handleAcceptTask"
+              @accepted="handleTaskAccepted"
+              @failed="handleTaskAcceptFailed"
               @dismiss="handleDismissTask"
             />
           </div>
@@ -152,6 +153,14 @@
       </div>
     </div>
   </div>
+
+  <ToastNotification
+    :visible="toastVisible"
+    :message="toastMessage"
+    :link-to="toastLinkTo"
+    :link-text="toastLinkText"
+    @close="closeToast"
+  />
 </template>
 
 <script setup lang="ts">
@@ -160,11 +169,41 @@ import { useSuggestionsStore } from '@/stores/suggestions'
 import { useLanguage } from '@/composables/useLanguage'
 import AdaptationCandidateCard from '@/features/suggestions/AdaptationCandidateCard.vue'
 import TaskCandidateCard from '@/features/suggestions/TaskCandidateCard.vue'
+import ToastNotification from '@/components/common/ToastNotification.vue'
 
 const suggestionsStore = useSuggestionsStore()
 const { t, currentLanguage } = useLanguage()
 
 const selectedDate = ref<string>(new Date().toISOString().split('T')[0])
+
+// Toast state
+const toastVisible = ref(false)
+const toastMessage = ref('')
+const toastLinkTo = ref<string | null>(null)
+const toastLinkText = ref<string | null>(null)
+
+let toastTimeout: ReturnType<typeof setTimeout> | null = null
+
+function showToast(message: string, linkTo?: string, linkText?: string) {
+  if (toastTimeout) {
+    clearTimeout(toastTimeout)
+  }
+  toastMessage.value = message
+  toastLinkTo.value = linkTo || null
+  toastLinkText.value = linkText || null
+  toastVisible.value = true
+  
+  toastTimeout = setTimeout(() => {
+    toastVisible.value = false
+  }, 5000)
+}
+
+function closeToast() {
+  if (toastTimeout) {
+    clearTimeout(toastTimeout)
+  }
+  toastVisible.value = false
+}
 
 const dailyReview = computed(() => suggestionsStore.dailyReview)
 const pendingAdaptationCandidates = computed(() => suggestionsStore.pendingAdaptationCandidates)
@@ -238,8 +277,16 @@ async function handleDismissAdaptation(id: string) {
   await suggestionsStore.dismissAdaptationCandidate(id)
 }
 
-async function handleAcceptTask(id: string) {
-  await suggestionsStore.acceptTaskCandidate(id)
+async function handleTaskAccepted(payload: { taskId: string; title: string }) {
+  showToast(
+    t.value.common.taskCreated.replace('{title}', payload.title),
+    '/calendar',
+    t.value.common.view
+  )
+}
+
+function handleTaskAcceptFailed(payload: { candidateId: string; title: string; message: string }) {
+  showToast(t.value.suggestions.taskAcceptFailed.replace('{title}', payload.title))
 }
 
 async function handleDismissTask(id: string) {

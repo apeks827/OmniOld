@@ -46,6 +46,7 @@ def _serialize_task_candidate(candidate):
         "status": candidate.status.value,
         "materialized_task_id": candidate.materialized_task_id,
         "estimated_duration_minutes": candidate.estimated_duration_minutes,
+        "tags": candidate.tags,
         "created_at": candidate.created_at.isoformat()
     }
 
@@ -308,9 +309,14 @@ def _init_adaptation_materialization_service(suggestions_repo, db):
 
 
 def _init_task_materialization_service(suggestions_repo, db):
+    from opti.domains.suggestions.enrichment import TaskEnrichmentService
+    from opti.core.llm_service import LLMService
+    llm_service = LLMService()
+    enrichment_service = TaskEnrichmentService(llm_service)
     return TaskCandidateService(
         suggestions_repository=suggestions_repo,
         task_service=_init_task_service(db),
+        enrichment_service=enrichment_service,
     )
 
 
@@ -473,9 +479,14 @@ def _build_adaptation_materialization_service(db, suggestions_repo):
 
 
 def _build_task_materialization_service(db, suggestions_repo):
+    from opti.domains.suggestions.enrichment import TaskEnrichmentService
+    from opti.core.llm_service import LLMService
+    llm_service = LLMService()
+    enrichment_service = TaskEnrichmentService(llm_service)
     return TaskCandidateService(
         suggestions_repository=suggestions_repo,
         task_service=TaskService(TaskRepository(db)),
+        enrichment_service=enrichment_service,
     )
 
 
@@ -623,19 +634,7 @@ async def get_daily_review(
                 }
                 for c in adaptation_candidates
             ],
-            "task_candidates": [
-                {
-                    "id": tc.id,
-                    "text": tc.text,
-                    "priority": tc.priority.value,
-                    "reason_summary": tc.reason_summary,
-                    "status": tc.status.value,
-                    "materialized_task_id": tc.materialized_task_id,
-                    "estimated_duration_minutes": tc.estimated_duration_minutes,
-                    "created_at": tc.created_at.isoformat()
-                }
-                for tc in task_candidates
-            ]
+            "task_candidates": _serialize_task_candidates(task_candidates)
         }
         
     except HTTPException:
@@ -740,24 +739,19 @@ async def update_task_candidate_status(
 
         if desired_status == SuggestionStatus.ACCEPTED:
             task_service = TaskService(TaskRepository(db))
+            from opti.domains.suggestions.enrichment import TaskEnrichmentService
+            from opti.core.llm_service import LLMService
+            llm_service = LLMService()
+            enrichment_service = TaskEnrichmentService(llm_service)
             materialization_service = TaskCandidateService(
                 suggestions_repository=suggestions_repo,
                 task_service=task_service,
+                enrichment_service=enrichment_service,
             )
             result = await materialization_service.accept_and_materialize(candidate_id)
             return {
                 "message": "Task candidate accepted and materialized successfully",
-                "candidate": {
-                    "id": result.candidate.id,
-                    "review_id": result.candidate.review_id,
-                    "text": result.candidate.text,
-                    "priority": result.candidate.priority.value,
-                    "reason_summary": result.candidate.reason_summary,
-                    "status": result.candidate.status.value,
-                    "materialized_task_id": result.candidate.materialized_task_id,
-                    "estimated_duration_minutes": result.candidate.estimated_duration_minutes,
-                    "created_at": result.candidate.created_at.isoformat(),
-                },
+                "candidate": _serialize_task_candidate(result.candidate),
                 "task_id": result.task_id,
                 "task_created": result.task_created,
             }
@@ -868,19 +862,7 @@ async def list_task_candidates_by_review(
 
         candidates = await suggestions_repo.list_task_candidates(review_id, status=status_filter)
 
-        return [
-            {
-                "id": tc.id,
-                "text": tc.text,
-                "priority": tc.priority.value,
-                "reason_summary": tc.reason_summary,
-                "status": tc.status.value,
-                "materialized_task_id": tc.materialized_task_id,
-                "estimated_duration_minutes": tc.estimated_duration_minutes,
-                "created_at": tc.created_at.isoformat()
-            }
-            for tc in candidates
-        ]
+        return _serialize_task_candidates(candidates)
         
     except HTTPException:
         raise

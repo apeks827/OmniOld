@@ -143,7 +143,9 @@ export const en: Translations = {
     contactSupport: 'Contact support',
     viewAll: 'View all',
     selected: 'selected',
-    deselect: 'Clear selection'
+    deselect: 'Clear selection',
+    taskCreated: 'Task created: {title}',
+    view: 'View'
   },
   validation: {
     required: 'This field is required',
@@ -222,6 +224,7 @@ export const en: Translations = {
     pending: 'Pending',
     viewTask: 'View Task',
     viewCalendarSlot: 'View Calendar Slot',
+    taskAcceptFailed: 'Failed to accept task: {title}',
     calendarSlotOpened: 'Opened the materialized calendar slot.',
     cannotAccept: 'Cannot auto-accept',
     cannotAcceptHint: 'This adaptation can be reviewed, but automatic acceptance is not available yet.',
@@ -414,5 +417,14 @@ export const en: Translations = {
       dailyReviewUpdated: 'Updated daily review',
       stepCompleted: 'Step completed'
     }
+  },
+  auth: {
+    title: 'Access Restricted',
+    description: 'This part of the application is only accessible through the Telegram WebApp.',
+    telegramOnly: 'Access to this section is restricted to Telegram users only.',
+    step1: 'Open the Telegram app on your device.',
+    step2: 'Navigate to the bot that provides access to this application.',
+    step3: 'Launch the WebApp from within Telegram to gain access.',
+    backToHome: 'Back to Home'
   }
 }
