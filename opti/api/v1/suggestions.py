@@ -1,22 +1,27 @@
 """API router for adaptive suggestions (Phase 7)."""
 
-from fastapi import APIRouter, Depends, HTTPException
+import logging
 from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException
+
 from opti.core.db import get_db_connection
-from opti.domains.suggestions.service import PlanExplanationService
-from opti.domains.suggestions.repository import SuggestionsRepository
-from opti.domains.tasks.repository import TaskRepository
-from opti.domains.tasks.service import TaskService
+from opti.core.errors import ConflictError, NotFoundError
+from opti.core.llm_service import LLMService
 from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.calendar.service import CalendarService
-from opti.domains.suggestions.task_candidate_service import TaskCandidateService
 from opti.domains.suggestions.adaptation_candidate_service import AdaptationCandidateService
+from opti.domains.suggestions.attachment_detection_service import AttachmentDetectionService
+from opti.domains.suggestions.grouping_service import GroupingService
 from opti.domains.suggestions.models import CandidateKind, SuggestionStatus
-from opti.core.errors import NotFoundError, ConflictError
-from opti.core.llm_service import LLMService
+from opti.domains.suggestions.repository import SuggestionsRepository
+from opti.domains.suggestions.service import PlanExplanationService
+from opti.domains.suggestions.task_candidate_service import TaskCandidateService
+from opti.domains.tasks.repository import TaskRepository
+from opti.domains.tasks.service import TaskService
 
 router = APIRouter(prefix="/suggestions", tags=["suggestions"])
+logger = logging.getLogger(__name__)
 
 
 def _serialize_adaptation_candidate(candidate):
@@ -68,6 +73,30 @@ def _serialize_task_candidate(candidate):
         "tags": candidate.tags,
         "placement_json": candidate.placement_json,
         "created_at": candidate.created_at.isoformat()
+    }
+
+
+def _serialize_attachment_opportunity(opportunity):
+    """Serialize AttachmentOpportunity for API response (Stage 13 Phase 2)."""
+    return {
+        "candidate_id": opportunity.candidate_id,
+        "attachment_type": opportunity.attachment_type.value,
+        "confidence": opportunity.confidence,
+        "target_task_id": opportunity.target_task_id,
+        "target_task_title": opportunity.target_task_title,
+        "group_id": opportunity.group_id,
+        "group_reason": opportunity.group_reason,
+        "reason": opportunity.reason,
+    }
+
+
+def _serialize_task_candidate_group(group):
+    """Serialize TaskCandidateGroup for API response (Stage 13 Phase 4)."""
+    return {
+        "group_id": group.group_id,
+        "group_type": group.group_type,
+        "candidate_ids": group.candidate_ids,
+        "group_reason": group.group_reason,
     }
 
 
@@ -188,16 +217,156 @@ def _serialize_adaptation_candidates(candidates):
     return [_serialize_adaptation_candidate_response(candidate) for candidate in candidates]
 
 
-def _serialize_task_candidates(candidates):
-    return [_serialize_task_candidate(candidate) for candidate in candidates]
+async def _serialize_task_candidates(candidates, db=None):
+    serialized = [_serialize_task_candidate(candidate) for candidate in candidates]
+
+    # Stage 13 Phase 2: Add attachment opportunities when DB is available
+    if db is not None and candidates:
+        try:
+            task_repo = TaskRepository(db)
+            all_tasks = await task_repo.list_tasks(limit=200)
+            existing_tasks = [
+                task for task in all_tasks
+                if task.status.value in ("pending", "in_progress")
+            ]
+
+            # Stage 13 Phase 4: Fetch calendar events for event_attached detection
+            calendar_events = await _fetch_calendar_events_for_candidates(candidates, db)
+
+            attachment_service = AttachmentDetectionService()
+            candidate_dicts = [
+                {
+                    "id": c.id,
+                    "text": c.text,
+                    "tags": c.tags,
+                    "estimated_duration_minutes": c.estimated_duration_minutes,
+                }
+                for c in candidates
+            ]
+            opportunities = await attachment_service.detect_attachment_opportunities(
+                candidates=candidate_dicts,
+                existing_tasks=existing_tasks,
+                calendar_events=calendar_events,
+            )
+            opportunities_by_candidate = {}
+            for opp in opportunities:
+                opportunities_by_candidate.setdefault(opp.candidate_id, []).append(opp)
+
+            for item in serialized:
+                item["attachment_opportunities"] = [
+                    _serialize_attachment_opportunity(opp)
+                    for opp in opportunities_by_candidate.get(item["id"], [])
+                ]
+        except Exception:
+            # Keep listing bounded and non-failing if attachment detection errors
+            for item in serialized:
+                item.setdefault("attachment_opportunities", [])
+    else:
+        for item in serialized:
+            item.setdefault("attachment_opportunities", [])
+
+    return serialized
 
 
-def _serialize_daily_review_payload(review, adaptation_candidates, task_candidates):
+async def _compute_task_candidate_groups(candidates, db=None):
+    """Compute task candidate groups for Stage 13 Phase 4."""
+    if db is None or not candidates:
+        return []
+
+    try:
+        task_repo = TaskRepository(db)
+        all_tasks = await task_repo.list_tasks(limit=200)
+        existing_tasks = [
+            task for task in all_tasks if task.status.value in ("pending", "in_progress")
+        ]
+
+        calendar_events = await _fetch_calendar_events_for_candidates(candidates, db)
+
+        attachment_service = AttachmentDetectionService()
+        candidate_dicts = [
+            {
+                "id": c.id,
+                "text": c.text,
+                "tags": c.tags,
+                "estimated_duration_minutes": c.estimated_duration_minutes,
+            }
+            for c in candidates
+        ]
+        opportunities = await attachment_service.detect_attachment_opportunities(
+            candidates=candidate_dicts,
+            existing_tasks=existing_tasks,
+            calendar_events=calendar_events,
+        )
+
+        grouping_service = GroupingService(
+            attachment_detection_service=attachment_service
+        )
+        groups = await grouping_service.compute_candidate_groups(opportunities)
+
+        return groups
+    except Exception as e:
+        # Fail-open: grouping is presentation metadata only
+        logger.warning("Task candidate grouping failed: %s", e, exc_info=True)
+        return []
+
+
+async def _fetch_calendar_events_for_candidates(candidates, db=None):
+    """Fetch same-day calendar events for candidates' review date.
+
+    Event-attached grouping is presentation metadata only, so this helper stays
+    bounded and fail-open: it derives the review date from the first candidate,
+    fetches overlapping calendar slots for that day, and maps them into the
+    minimal shape expected by AttachmentDetectionService.
+    """
+    if db is None or not candidates:
+        return []
+
+    review_id = getattr(candidates[0], "review_id", None)
+    if not review_id:
+        return []
+
+    suggestions_repo = SuggestionsRepository(db)
+    review = await suggestions_repo.get_daily_review_by_id(review_id)
+    if review is None:
+        return []
+
+    from datetime import datetime, timedelta
+
+    start_of_day = datetime.fromisoformat(review.date).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    end_of_day = start_of_day + timedelta(days=1)
+
+    calendar_repo = CalendarRepository(db)
+    slots = await calendar_repo.list_slots(
+        start_date=start_of_day,
+        end_date=end_of_day,
+        limit=200,
+        offset=0,
+    )
+
+    return [{"id": slot.id, "title": slot.title} for slot in slots]
+
+
+async def _serialize_daily_review_payload(
+    review, adaptation_candidates, task_candidates, db=None
+):
+    # Stage 13 Phase 4: Compute task candidate groups
+    task_candidate_groups = await _compute_task_candidate_groups(
+        task_candidates, db=db
+    )
+
     return {
         "review": _serialize_review(review),
-        "adaptation_candidates": _serialize_adaptation_candidates(adaptation_candidates),
-        "task_candidates": _serialize_task_candidates(task_candidates),
+        "adaptation_candidates": _serialize_adaptation_candidates(
+            adaptation_candidates
+        ),
+        "task_candidates": await _serialize_task_candidates(task_candidates, db=db),
+        "task_candidate_groups": [
+            _serialize_task_candidate_group(g) for g in task_candidate_groups
+        ],
     }
+
 
 
 def _serialize_generate_review_payload(payload):
@@ -219,6 +388,16 @@ def _serialize_materialized_adaptation_result(result):
     }
 
 
+def _serialize_day_context_warning(warning):
+    if warning is None:
+        return None
+    return {
+        "detected": warning.detected,
+        "reason": warning.reason,
+        "suggestion": warning.suggestion,
+    }
+
+
 def _serialize_materialized_task_result(result):
     return {
         "message": "Task candidate accepted and materialized successfully",
@@ -226,6 +405,13 @@ def _serialize_materialized_task_result(result):
         "task_id": result.task_id,
         "task_created": result.task_created,
         "duplicate_warning": _serialize_duplicate_warning(result.duplicate_warning),
+        "materialization_option": result.materialization_option.value if result.materialization_option else None,
+        "recommended_option": result.recommended_option.value if result.recommended_option else None,
+        "attachment_opportunities": [
+            _serialize_attachment_opportunity(opp)
+            for opp in (result.attachment_opportunities or [])
+        ],
+        "day_context_warning": _serialize_day_context_warning(result.day_context_warning),
     }
 
 
@@ -241,8 +427,8 @@ def _serialize_review_candidates_only(candidates):
     return _serialize_adaptation_candidates(candidates)
 
 
-def _serialize_review_task_candidates_only(candidates):
-    return _serialize_task_candidates(candidates)
+async def _serialize_review_task_candidates_only(candidates, db=None):
+    return await _serialize_task_candidates(candidates, db=db)
 
 
 def _serialize_status_only_response():
@@ -330,8 +516,8 @@ def _init_adaptation_materialization_service(suggestions_repo, db):
 
 
 def _init_task_materialization_service(suggestions_repo, db):
-    from opti.domains.suggestions.enrichment import TaskEnrichmentService
     from opti.core.llm_service import LLMService
+    from opti.domains.suggestions.enrichment import TaskEnrichmentService
     llm_service = LLMService()
     enrichment_service = TaskEnrichmentService(llm_service)
     return TaskCandidateService(
@@ -364,15 +550,20 @@ def _detail_message(detail) -> str:
 
 def _serialize_generated_adaptation_candidates(candidates):
     """Serialize generated adaptation candidates from payload dicts to API response format."""
-    from opti.domains.suggestions.models import AdaptationCandidate, CandidateKind, SuggestionStatus, AdaptationActionSpec
-    
+    from opti.domains.suggestions.models import (
+        AdaptationActionSpec,
+        AdaptationCandidate,
+        CandidateKind,
+        SuggestionStatus,
+    )
+
     result = []
     for c in candidates:
         # Convert dict to AdaptationCandidate model for consistent serialization
         action_spec = None
         if c.get("action_spec"):
             action_spec = AdaptationActionSpec.model_validate(c["action_spec"])
-        
+
         candidate = AdaptationCandidate(
             id="pending",  # Not yet persisted
             review_id="pending",
@@ -383,9 +574,9 @@ def _serialize_generated_adaptation_candidates(candidates):
             status=SuggestionStatus.PENDING,
             action_spec=action_spec,
         )
-        
+
         result.append(_serialize_adaptation_candidate_with_acceptance(candidate))
-    
+
     return result
 
 
@@ -401,16 +592,30 @@ def _serialize_generated_payload(payload):
     }
 
 
-def _serialize_stored_review(review, adaptation_candidates, task_candidates):
-    return _serialize_daily_review_payload(review, adaptation_candidates, task_candidates)
+async def _serialize_stored_review(review, adaptation_candidates, task_candidates, db=None):
+    return await _serialize_daily_review_payload(
+        review, adaptation_candidates, task_candidates, db=db
+    )
 
 
-
-def _serialize_generated_payload_from_stored_review(review, adaptation_candidates, task_candidates):
+async def _serialize_generated_payload_from_stored_review(
+    review,
+    adaptation_candidates,
+    task_candidates,
+    db=None,
+):
+    task_candidate_groups = await _compute_task_candidate_groups(
+        task_candidates, db=db
+    )
     return {
         "execution_explanation": _serialize_execution_explanation(review),
-        "adaptation_candidates": _serialize_adaptation_candidates(adaptation_candidates),
-        "task_candidates": _serialize_task_candidates(task_candidates),
+        "adaptation_candidates": _serialize_adaptation_candidates(
+            adaptation_candidates
+        ),
+        "task_candidates": await _serialize_task_candidates(task_candidates, db=db),
+        "task_candidate_groups": [
+            _serialize_task_candidate_group(g) for g in task_candidate_groups
+        ],
     }
 
 
@@ -462,8 +667,8 @@ def _generated_review_payload(payload):
     return _serialize_generated_payload(payload)
 
 
-def _stored_review_payload(review, adaptation_candidates, task_candidates):
-    return _serialize_stored_review(review, adaptation_candidates, task_candidates)
+async def _stored_review_payload(review, adaptation_candidates, task_candidates, db=None):
+    return await _serialize_stored_review(review, adaptation_candidates, task_candidates, db=db)
 
 
 def _materialized_adaptation_payload(result):
@@ -478,8 +683,8 @@ def _list_adaptation_payload(candidates):
     return _serialize_adaptation_candidates(candidates)
 
 
-def _list_task_payload(candidates):
-    return _serialize_task_candidates(candidates)
+async def _list_task_payload(candidates, db=None):
+    return await _serialize_task_candidates(candidates, db=db)
 
 
 def _status_value(status: str):
@@ -501,8 +706,8 @@ def _build_adaptation_materialization_service(db, suggestions_repo):
 
 
 def _build_task_materialization_service(db, suggestions_repo):
-    from opti.domains.suggestions.enrichment import TaskEnrichmentService
     from opti.core.llm_service import LLMService
+    from opti.domains.suggestions.enrichment import TaskEnrichmentService
     llm_service = LLMService()
     enrichment_service = TaskEnrichmentService(llm_service)
     return TaskCandidateService(
@@ -533,8 +738,8 @@ def _serialize_task_candidate_status_only(candidate):
     return _serialize_task_candidate(candidate)
 
 
-def _serialize_review_candidates(review, adaptation_candidates, task_candidates):
-    return _serialize_daily_review_payload(review, adaptation_candidates, task_candidates)
+async def _serialize_review_candidates(review, adaptation_candidates, task_candidates, db=None):
+    return await _serialize_daily_review_payload(review, adaptation_candidates, task_candidates, db=db)
 
 
 def _serialize_generate_response(payload):
@@ -567,7 +772,7 @@ async def generate_daily_review(
         task_repo = TaskRepository(db)
         calendar_repo = CalendarRepository(db)
         llm_service = LLMService()
-        
+
         # Initialize service
         service = PlanExplanationService(
             suggestions_repo=suggestions_repo,
@@ -575,7 +780,7 @@ async def generate_daily_review(
             calendar_repo=calendar_repo,
             llm_service=llm_service
         )
-        
+
         # Generate and persist suggestions
         await service.generate_for_review(date, language)
 
@@ -589,12 +794,13 @@ async def generate_daily_review(
 
         # Return the generated payload shape expected by the API, but populated
         # from persisted entities so candidate IDs match the database.
-        return _serialize_generated_payload_from_stored_review(
+        return await _serialize_generated_payload_from_stored_review(
             review,
             adaptation_candidates,
             task_candidates,
+            db=db,
         )
-        
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate suggestions: {str(e)}")
 
@@ -615,16 +821,18 @@ async def get_daily_review(
     """
     try:
         suggestions_repo = SuggestionsRepository(db)
-        
+
         # Get review
         review = await suggestions_repo.get_daily_review_by_date(date)
         if not review:
             raise HTTPException(status_code=404, detail="Daily review not found")
-        
+
         # Get candidates
         adaptation_candidates = await suggestions_repo.list_adaptation_candidates(review.id)
         task_candidates = await suggestions_repo.list_task_candidates(review.id)
-        
+
+        task_candidate_groups = await _compute_task_candidate_groups(task_candidates, db=db)
+
         return {
             "review": {
                 "id": review.id,
@@ -656,9 +864,12 @@ async def get_daily_review(
                 }
                 for c in adaptation_candidates
             ],
-            "task_candidates": _serialize_task_candidates(task_candidates)
+            "task_candidates": await _serialize_task_candidates(task_candidates, db=db),
+            "task_candidate_groups": [
+                _serialize_task_candidate_group(g) for g in task_candidate_groups
+            ],
         }
-        
+
     except HTTPException:
         raise
     except Exception as e:
@@ -744,6 +955,8 @@ async def update_adaptation_status(
 async def update_task_candidate_status(
     candidate_id: str,
     status: str,
+    materialization_option: Optional[str] = None,
+    attach_to_task_id: Optional[str] = None,
     db=Depends(get_db_connection)
 ):
     """
@@ -761,8 +974,9 @@ async def update_task_candidate_status(
 
         if desired_status == SuggestionStatus.ACCEPTED:
             task_service = TaskService(TaskRepository(db))
-            from opti.domains.suggestions.enrichment import TaskEnrichmentService
             from opti.core.llm_service import LLMService
+            from opti.domains.suggestions.enrichment import TaskEnrichmentService
+            from opti.domains.suggestions.models import MaterializationOption
             llm_service = LLMService()
             enrichment_service = TaskEnrichmentService(llm_service)
             materialization_service = TaskCandidateService(
@@ -770,7 +984,22 @@ async def update_task_candidate_status(
                 task_service=task_service,
                 enrichment_service=enrichment_service,
             )
-            result = await materialization_service.accept_and_materialize(candidate_id)
+
+            parsed_materialization_option = None
+            if materialization_option is not None:
+                try:
+                    parsed_materialization_option = MaterializationOption(materialization_option)
+                except ValueError:
+                    raise HTTPException(status_code=400, detail="Invalid materialization_option value")
+
+            if parsed_materialization_option == MaterializationOption.ATTACH_TO_TASK and not attach_to_task_id:
+                raise HTTPException(status_code=400, detail="attach_to_task_id is required for attach_to_task materialization")
+
+            result = await materialization_service.accept_and_materialize(
+                candidate_id,
+                materialization_option=parsed_materialization_option,
+                attach_to_task_id=attach_to_task_id,
+            )
             return _serialize_materialized_task_result(result)
 
         await suggestions_repo.update_task_candidate_status(candidate_id, desired_status)
@@ -778,11 +1007,13 @@ async def update_task_candidate_status(
 
     except ValueError as e:
         detail = str(e)
-        if detail == "Invalid status value":
+        if "Invalid status value" in detail or "Invalid materialization_option" in detail:
             raise HTTPException(status_code=400, detail=detail)
         raise HTTPException(status_code=409, detail=detail)
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to update status: {str(e)}")
 
@@ -839,7 +1070,7 @@ async def list_adaptation_candidates_by_review(
             }
             for c in candidates
         ]
-        
+
     except HTTPException:
         raise
     except Exception as e:
@@ -879,8 +1110,8 @@ async def list_task_candidates_by_review(
 
         candidates = await suggestions_repo.list_task_candidates(review_id, status=status_filter)
 
-        return _serialize_task_candidates(candidates)
-        
+        return await _serialize_task_candidates(candidates, db=db)
+
     except HTTPException:
         raise
     except Exception as e:

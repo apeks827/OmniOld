@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional
@@ -144,6 +145,20 @@ class DuplicateWarning(BaseModel):
     similar_tasks: List[SimilarTaskInfo] = Field(default_factory=list)
 
 
+class MaterializationOption(str, Enum):
+    """Materialization options for day-aware acceptance (Stage 13 Phase 3)."""
+    CREATE_TODAY = "create_today"
+    CREATE_TOMORROW = "create_tomorrow"
+    ATTACH_TO_TASK = "attach_to_task"
+
+
+class DayContextWarning(BaseModel):
+    """Day context warning for acceptance (Stage 13 Phase 3)."""
+    detected: bool
+    reason: str
+    suggestion: str
+
+
 class MaterializedTaskCandidateResult(BaseModel):
     """Result of explicitly accepting/materializing a task candidate."""
 
@@ -151,6 +166,31 @@ class MaterializedTaskCandidateResult(BaseModel):
     task_id: str
     task_created: bool
     duplicate_warning: Optional[DuplicateWarning] = None
+    recommended_option: Optional[MaterializationOption] = None
+    materialization_option: Optional[MaterializationOption] = None
+    attachment_opportunities: List[AttachmentOpportunity] = Field(default_factory=list)
+    day_context_warning: Optional[DayContextWarning] = None
+
+
+class AttachmentType(str, Enum):
+    """Types of attachment opportunities (Stage 13 Phase 2)."""
+    ERRAND_BATCH = "errand_batch"
+    RELATED_WORK = "related_work"
+    EVENT_ATTACHED = "event_attached"
+
+
+@dataclass
+class AttachmentOpportunity:
+    """A detected attachment opportunity for a task candidate."""
+    candidate_id: str
+    candidate_text: str
+    attachment_type: AttachmentType
+    confidence: float  # 0.0 - 1.0
+    target_task_id: Optional[str] = None
+    target_task_title: Optional[str] = None
+    group_id: Optional[str] = None
+    group_reason: Optional[str] = None
+    reason: str = ""
 
 
 class MaterializedAdaptationCandidateResult(BaseModel):
@@ -161,3 +201,17 @@ class MaterializedAdaptationCandidateResult(BaseModel):
     applied_entity_id: str
     applied_result: Dict[str, Any] = Field(default_factory=dict)
     mutation_applied: bool
+
+
+class TaskCandidateGroup(BaseModel):
+    """Grouping metadata for task candidates (Stage 13 Phase 4).
+
+    Bounded behavior:
+    - presentation/materialization aid only
+    - no parent/subtask schema
+    - no autonomous grouping actions beyond exposing metadata
+    """
+    group_id: str
+    group_type: str  # errand_batch, related_work, event_attached
+    candidate_ids: List[str]
+    group_reason: str

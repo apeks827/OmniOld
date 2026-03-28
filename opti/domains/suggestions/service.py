@@ -1,17 +1,18 @@
 """Suggestion domain service for Phase 7 Adaptive Suggestions."""
 
 import asyncio
-from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
-from typing import Optional, List, Dict, Any
 import json
-import uuid
 import logging
 import time
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-from pydantic import BaseModel, Field, ValidationError as PydanticValidationError
+from pydantic import BaseModel, Field
+from pydantic import ValidationError as PydanticValidationError
 
 # In-memory lock for same-date generation coordination
 # This is a simple monolith-appropriate solution for preventing concurrent
@@ -39,24 +40,24 @@ async def _acquire_generation_lock(date: str):
     async with lock:
         yield
 
+from opti.core.llm_service import LLMService
+from opti.domains.calendar.repository import CalendarRepository
+from opti.domains.suggestions.day_context_service import DayContextService
+from opti.domains.suggestions.deduplication_service import DeduplicationService
 from opti.domains.suggestions.models import (
-    DailyReview,
-    AdaptationCandidate,
-    TaskCandidate,
-    BottleneckType,
-    CandidateKind,
-    SuggestionStatus,
-    TaskPriority,
     AdaptationActionSpec,
     AdaptationActionType,
+    AdaptationCandidate,
+    BottleneckType,
+    CandidateKind,
+    DailyReview,
+    TaskCandidate,
+    TaskPriority,
 )
 from opti.domains.suggestions.repository import SuggestionsRepository
-from opti.domains.suggestions.deduplication_service import DeduplicationService
-from opti.domains.tasks.repository import TaskRepository
-from opti.domains.calendar.repository import CalendarRepository
 from opti.domains.tasks.models import TaskStatus
+from opti.domains.tasks.repository import TaskRepository
 from opti.domains.tasks.scoring import calculate_scheduling_score
-from opti.core.llm_service import LLMService
 
 
 # Pydantic models for LLM payload validation
@@ -156,12 +157,14 @@ class PlanExplanationService:
         calendar_repo: CalendarRepository,
         llm_service: Optional[LLMService] = None,
         dedup_service: Optional[DeduplicationService] = None,
+        day_context_service: Optional[DayContextService] = None,
     ):
         self.suggestions_repo = suggestions_repo
         self.task_repo = task_repo
         self.calendar_repo = calendar_repo
         self.llm_service = llm_service or LLMService()
         self.dedup_service = dedup_service or DeduplicationService(self.llm_service)
+        self.day_context_service = day_context_service or DayContextService()
 
     async def generate_for_review(
         self, target_date: str, user_language: str = "en", orchestration_run_id: Optional[str] = None
@@ -180,35 +183,46 @@ class PlanExplanationService:
         async with _acquire_generation_lock(target_date):
             t_start = time.perf_counter()
             review_id = f"review_{target_date.replace('-', '_')}"
-            
-            # 1. Collect Metrics
+
+            # 1. Collect Metrics and Evidence
             t0 = time.perf_counter()
             metrics, evidence = await self._collect_evidence(target_date)
             logger.info(f"Collected evidence in {time.perf_counter()-t0:.3f}s")
-            
-            # 2. Try LLM
+
+            # 2. Assemble DayContext (Stage 13 Phase 1)
+            t_day_context = time.perf_counter()
+            day_context = await self._assemble_day_context_for_generation(target_date, evidence)
+            if day_context:
+                logger.info(
+                    f"Day context assembled in {time.perf_counter()-t_day_context:.3f}s: "
+                    f"workload_ratio={day_context.workload_ratio:.2f} "
+                    f"rentability={day_context.rentability_status} "
+                    f"remaining_free={day_context.remaining_free_minutes}min"
+                )
+
+            # 3. Try LLM
             t1 = time.perf_counter()
             payload = await self._try_llm_generation(
-                review_id, target_date, user_language, metrics, evidence
+                review_id, target_date, user_language, metrics, evidence, day_context
             )
             logger.info(f"LLM generation attempt took {time.perf_counter()-t1:.3f}s, result={'success' if payload else 'fallback'}")
-            
-            # 3. Fallback to deterministic if LLM failed
+
+            # 4. Fallback to deterministic if LLM failed
             if not payload:
                 t2 = time.perf_counter()
                 payload = self._generate_deterministic_fallback(target_date, metrics, evidence, user_language)
                 logger.info(f"Deterministic fallback took {time.perf_counter()-t2:.3f}s")
-                
-            # 4. Deduplicate candidates before persistence (Stage 12 Phase 1)
+
+            # 5. Deduplicate candidates before persistence (Stage 12 Phase 1)
             t3 = time.perf_counter()
             payload = await self._deduplicate_payload_candidates(target_date, review_id, payload)
             logger.info(f"Deduplication took {time.perf_counter()-t3:.3f}s")
-            
-            # 5. Save results to Repository atomically
+
+            # 6. Save results to Repository atomically
             t4 = time.perf_counter()
             await self._persist_suggestions(review_id, target_date, payload, orchestration_run_id)
             logger.info(f"Persisted suggestions in {time.perf_counter()-t4:.3f}s")
-            
+
             logger.info(f"Total generation time: {time.perf_counter()-t_start:.3f}s")
             return payload
 
@@ -223,7 +237,7 @@ class PlanExplanationService:
         all_tasks = await self.task_repo.list_tasks(limit=1000)
         target_dt = datetime.strptime(target_date, "%Y-%m-%d")
         next_dt = target_dt + timedelta(days=1)
-        
+
         existing_tasks = [
             {
                 "id": task.id,
@@ -235,20 +249,20 @@ class PlanExplanationService:
             and task.created_at
             and target_dt <= task.created_at < next_dt
         ][:100]
-        
+
         # Same-batch dedup within the current generation batch
         deduped_task_candidates = []
         seen_titles = []
-        
+
         for candidate in payload.task_candidates:
             candidate_text = candidate.get("text", "")
-            
+
             # Routine task exemption
             # Phase 1 practical fix: exempt if candidate is routine OR it matches an existing routine task
             if self.dedup_service.is_routine_exempt_match(candidate, existing_tasks):
                 deduped_task_candidates.append(candidate)
                 continue
-            
+
             # Check same-batch duplicates
             is_batch_duplicate = False
             for seen_title in seen_titles:
@@ -259,17 +273,17 @@ class PlanExplanationService:
                     )
                     is_batch_duplicate = True
                     break
-            
+
             if not is_batch_duplicate:
                 deduped_task_candidates.append(candidate)
                 seen_titles.append(candidate_text)
-        
+
         # Deduplicate against existing tasks
         filtered_task_candidates = await self.dedup_service.deduplicate_task_candidates(
             deduped_task_candidates,
             existing_tasks,
         )
-        
+
         # Keep adaptation candidates unchanged for Phase 1
         # Design doc only specifies task candidate deduplication as blocking
         return AdaptiveSuggestionsPayload(
@@ -292,14 +306,14 @@ class PlanExplanationService:
         """Check if titles are similar enough for same-batch dedup."""
         normalized1 = self.dedup_service._normalize_text(title1)
         normalized2 = self.dedup_service._normalize_text(title2)
-        
+
         if normalized1 == normalized2:
             return True
-        
+
         tokens1 = self.dedup_service._tokenize(normalized1)
         tokens2 = self.dedup_service._tokenize(normalized2)
         overlap = self.dedup_service._calculate_token_overlap(tokens1, tokens2)
-        
+
         return overlap > 0.8
 
     async def _collect_evidence(
@@ -308,14 +322,14 @@ class PlanExplanationService:
         """Collect metrics and evidence from tasks and calendar."""
         dt_start = datetime.strptime(target_date, "%Y-%m-%d")
         dt_end = dt_start + timedelta(days=1)
-        
+
         # Fetch tasks for the day
         all_tasks = await self.task_repo.list_tasks(limit=1000)
         day_tasks = [
-            t for t in all_tasks 
+            t for t in all_tasks
             if t.created_at and dt_start <= t.created_at < dt_end
         ]
-        
+
         # Calculate basic metrics
         total = len(day_tasks)
         completed = [t for t in day_tasks if t.status == TaskStatus.COMPLETED]
@@ -368,7 +382,7 @@ class PlanExplanationService:
             "workload_ratio": workload_ratio,
             "tasks_without_duration": tasks_without_duration,
         }
-        
+
         scored_pending_tasks = [
             {
                 "id": t.id,
@@ -409,8 +423,66 @@ class PlanExplanationService:
             "high_scored_pending_tasks": high_scored_tasks,
             "available_calendar_minutes": available_time_minutes,
         }
-        
+
         return metrics, evidence
+
+    async def _assemble_day_context_for_generation(
+        self, target_date: str, evidence: dict
+    ) -> Optional[Any]:
+        """
+        Assemble DayContext for Stage 13 Phase 1 generation enhancement.
+        
+        Returns None if assembly fails (non-blocking).
+        """
+        try:
+
+            target_date_obj = datetime.strptime(target_date, "%Y-%m-%d").date()
+            current_time = datetime.now()
+
+            # Extract pending tasks from evidence
+            pending_task_data = evidence.get("pending_tasks", [])
+
+            # Reconstruct Task objects for DayContext (minimal reconstruction)
+            from opti.domains.tasks.models import Task, TaskPriority, TaskStatus
+            pending_tasks = []
+            for task_data in pending_task_data:
+                task = Task(
+                    id=task_data["id"],
+                    title=task_data["title"],
+                    description=None,
+                    status=TaskStatus.PENDING,
+                    priority=TaskPriority.MEDIUM,
+                    due_date=None,
+                    completed_at=None,
+                    created_at=current_time,
+                    updated_at=current_time,
+                    estimated_duration_minutes=task_data.get("estimated_duration_minutes"),
+                )
+                pending_tasks.append(task)
+
+            # Get calendar slots from evidence
+            calendar_slots = []
+            # Calendar slots are already fetched in _collect_evidence, but not passed in evidence
+            # We need to re-fetch them here for DayContext assembly
+            dt_start = datetime.strptime(target_date, "%Y-%m-%d")
+            dt_end = dt_start + timedelta(days=1)
+            calendar_slots = await self.calendar_repo.list_slots(
+                start_date=dt_start, end_date=dt_end, limit=100
+            )
+
+            # Assemble DayContext
+            day_context = await self.day_context_service.assemble_day_context(
+                target_date=target_date_obj,
+                current_time=current_time,
+                pending_tasks=pending_tasks,
+                calendar_slots=calendar_slots,
+            )
+
+            return day_context
+
+        except Exception as e:
+            logger.warning(f"Day context assembly failed (non-blocking): {e}")
+            return None
 
     async def _try_llm_generation(
         self,
@@ -419,6 +491,7 @@ class PlanExplanationService:
         user_language: str,
         metrics: dict,
         evidence: dict,
+        day_context: Optional[Any] = None,
     ) -> Optional[AdaptiveSuggestionsPayload]:
         """
         Attempt to generate suggestions using LLM.
@@ -426,23 +499,48 @@ class PlanExplanationService:
         Returns None if LLM is unavailable or validation fails.
         """
         try:
+            # Keep generation context honest: prefer overlap-safe DayContext workload data
+            # and omit any DayContext field we cannot source truthfully.
+            prompt_metrics = metrics.copy()
+            enriched_evidence = evidence.copy()
+            if day_context:
+                prompt_metrics.pop("workload_ratio", None)
+                enriched_evidence["day_context"] = {
+                    "target_date": day_context.target_date.isoformat(),
+                    "current_time": day_context.current_time.isoformat(),
+                    "total_minutes_in_day": day_context.total_minutes_in_day,
+                    "remaining_free_minutes": day_context.remaining_free_minutes,
+                    "workload_ratio": round(day_context.workload_ratio, 2),
+                    "rentability_status": day_context.rentability_status,
+                    # high_priority_pending_count omitted: _assemble_day_context_for_generation
+                    # reconstructs tasks with hardcoded MEDIUM priority, so this count is not truthful
+                    "next_event": {
+                        "title": day_context.next_event.title,
+                        "start_time": day_context.next_event.start_time.isoformat(),
+                    } if day_context.next_event else None,
+                    "free_windows_count": len(day_context.free_windows),
+                    "has_morning_free_time": day_context.has_morning_free_time,
+                    "has_afternoon_free_time": day_context.has_afternoon_free_time,
+                    "has_evening_free_time": day_context.has_evening_free_time,
+                }
+
             sys_prompt = SYSTEM_PROMPT.format(user_language=user_language)
             usr_prompt = USER_PROMPT.format(
                 user_language=user_language,
                 review_id=review_id,
                 date=target_date,
-                metrics_json=json.dumps(metrics, ensure_ascii=False, indent=2),
-                evidence_json=json.dumps(evidence, ensure_ascii=False, indent=2),
+                metrics_json=json.dumps(prompt_metrics, ensure_ascii=False, indent=2),
+                evidence_json=json.dumps(enriched_evidence, ensure_ascii=False, indent=2),
             )
-            
+
             # Call LLMService for structured generation
             # Allow LLM to complete naturally - the UI will show in-progress state
             # Only fall back to deterministic if LLM explicitly fails or returns invalid output
-            
+
             response_text = await self.llm_service.generate_suggestions_raw(sys_prompt, usr_prompt)
             if not response_text:
                 return None
-                
+
             payload_data = json.loads(response_text)
             return AdaptiveSuggestionsPayload.model_validate(payload_data)
         except (PydanticValidationError, json.JSONDecodeError, Exception) as e:
@@ -468,25 +566,25 @@ class PlanExplanationService:
         m_comp = metrics.get("morning_completion_rate", 0)
         a_comp = metrics.get("afternoon_completion_rate", 0)
         workload_ratio = metrics.get("workload_ratio", 0)
-        
+
         primary = BottleneckType.OVERESTIMATION
         candidates = []
-        
+
         # Localized summaries
         if user_language == "ru":
             summary_default = "Стандартное выполнение без значительных узких мест."
             summary_meetings = "План был нарушен из-за чрезмерных прерываний и незапланированных встреч."
             summary_capacity = "План оказался больше, чем день мог реально поддержать, несколько задач завершились поздно."
             summary_energy = "Качество выполнения значительно снизилось во второй половине дня по сравнению с утром."
-            
+
             change_buffer = "Запланировать 1-часовой буферный блок для обработки неожиданных прерываний."
             reason_buffer = "Наблюдалось большое количество прерываний."
             buffer_title = "Буферный блок для прерываний"
             buffer_description = "Зарезервированное время для обработки неожиданных задач и прерываний"
-            
+
             change_reduce = "Сократить завтрашний объем, сосредоточившись только на 3 приоритетных задачах."
             reason_reduce = "Текущая нагрузка превысила доступные возможности, что привело к опозданию задач."
-            
+
             change_energy = "Запланировать восстановительный перерыв или прогулку сразу после обеда."
             reason_energy = "Показатели завершения во второй половине дня значительно ниже утренних."
         else:
@@ -494,25 +592,25 @@ class PlanExplanationService:
             summary_meetings = "The plan was disrupted by excessive interruptions and unexpected meetings."
             summary_capacity = "The plan appears larger than the day could realistically support, with multiple tasks finishing late."
             summary_energy = "Execution quality degraded significantly in the afternoon compared to the morning."
-            
+
             change_buffer = "Schedule a 1-hour buffer block to handle unexpected interruptions."
             reason_buffer = "High number of interruptions observed."
             buffer_title = "Buffer block for interruptions"
             buffer_description = "Reserved time to handle unexpected tasks and interruptions"
-            
+
             change_reduce = "Reduce tomorrow's scope by focusing on only the top 3 priority tasks."
             reason_reduce = "Current workload exceeded available capacity, leading to late tasks."
-            
+
             change_energy = "Schedule a recovery break or walk right after lunch."
             reason_energy = "Afternoon completion rates are significantly lower than morning rates."
-        
+
         summary = summary_default
-        
+
         # Apply rules in priority order
         if workload_ratio > 1.2:
             primary = BottleneckType.OVERESTIMATION
             summary = summary_capacity
-            
+
             candidates.append({
                 "candidate_kind": CandidateKind.REDUCE_SCOPE.value,
                 "target_ref": None,
@@ -524,12 +622,12 @@ class PlanExplanationService:
         elif int_count > 5:
             primary = BottleneckType.UNEXPECTED_MEETINGS
             summary = summary_meetings
-            
+
             # Generate structured action spec for schedule_buffer
             next_day = datetime.strptime(target_date, "%Y-%m-%d") + timedelta(days=1)
             buffer_start = next_day.replace(hour=14, minute=0, second=0, microsecond=0)
             buffer_end = buffer_start + timedelta(hours=1)
-            
+
             action_spec = {
                 "action_type": AdaptationActionType.CREATE_CALENDAR_SLOT.value,
                 "payload": {
@@ -541,7 +639,7 @@ class PlanExplanationService:
                     "all_day": False,
                 }
             }
-            
+
             candidates.append({
                 "candidate_kind": CandidateKind.SCHEDULE_BUFFER.value,
                 "target_ref": None,
@@ -588,11 +686,11 @@ class PlanExplanationService:
                 change_template = "Reserve calendar time for task '{task_title}'"
                 reason_template = "Task '{task_title}' has high priority (score {score}) and needs guaranteed time for completion"
                 slot_description_template = "Reserved time for task '{task_title}'"
-            
+
             # Generate suggestions for top 3 high-scored tasks with duration
             next_day = datetime.strptime(target_date, "%Y-%m-%d") + timedelta(days=1)
             slot_start_hour = 9  # Start suggesting from 9 AM
-            
+
             task_count = 0
             for task_data in high_scored_tasks[:3]:
                 # Use default duration if not provided
@@ -601,16 +699,16 @@ class PlanExplanationService:
                     duration_minutes = 60  # Default duration in minutes
                 elif duration_minutes <= 0 or duration_minutes > 240:
                     continue  # Skip invalid durations
-                
+
                 # Calculate slot times
                 slot_start = next_day.replace(hour=slot_start_hour, minute=0, second=0, microsecond=0)
                 slot_end = slot_start + timedelta(minutes=duration_minutes)
-                
+
                 # Move to next available slot for next task
                 slot_start_hour = slot_end.hour + (1 if slot_end.minute > 0 else 0)
                 if slot_start_hour >= 18:  # Don't suggest past 6 PM
                     break
-                
+
                 action_spec = {
                     "action_type": AdaptationActionType.CREATE_CALENDAR_SLOT.value,
                     "payload": {
@@ -622,7 +720,7 @@ class PlanExplanationService:
                         "all_day": False,
                     }
                 }
-                
+
                 candidates.append({
                     "candidate_kind": CandidateKind.TASK_TO_CALENDAR.value,
                     "target_ref": task_data["id"],
@@ -634,7 +732,7 @@ class PlanExplanationService:
                     "action_spec": action_spec,
                     "acceptance_required": True,
                 })
-                
+
                 task_count += 1
                 if task_count >= 3:  # Limit to 3 task-to-calendar suggestions
                     break
@@ -645,7 +743,7 @@ class PlanExplanationService:
             contributing_factors=[],
             evidence_refs=["metric:completion_rate", "metric:late_tasks"],
         )
-        
+
         return AdaptiveSuggestionsPayload(
             execution_explanation=explanation,
             adaptation_candidates=candidates,
@@ -658,11 +756,11 @@ class PlanExplanationService:
         """Persist DailyReview, AdaptationCandidates, and TaskCandidates atomically."""
         # Begin transaction - we'll use the repository connection directly
         conn = self.suggestions_repo.connection
-        
+
         try:
             # Begin transaction
             await conn.execute("BEGIN")
-            
+
             # 1. Create or update DailyReview
             review = DailyReview(
                 id=review_id,
@@ -674,7 +772,7 @@ class PlanExplanationService:
                 last_suggestions_generated_at=datetime.now(),
                 orchestration_run_id=orchestration_run_id,
             )
-            
+
             # Check if review already exists
             existing = await self.suggestions_repo.get_daily_review_by_date(target_date)
             if existing:
@@ -682,18 +780,18 @@ class PlanExplanationService:
                 review.id = existing.id
                 review.created_at = existing.created_at
                 await self.suggestions_repo.update_daily_review(review, commit=False)
-                
+
                 # Clear old pending candidates before adding new ones
                 await self.suggestions_repo.delete_pending_candidates_for_review(existing.id, commit=False)
             else:
                 await self.suggestions_repo.create_daily_review(review, commit=False)
-                
+
             # 2. Create AdaptationCandidates
             for c in payload.adaptation_candidates:
                 action_spec = None
                 if c.get("action_spec"):
                     action_spec = AdaptationActionSpec.model_validate(c["action_spec"])
-                
+
                 ac = AdaptationCandidate(
                     id=str(uuid.uuid4()),
                     review_id=review.id,
@@ -704,7 +802,7 @@ class PlanExplanationService:
                     action_spec=action_spec,
                 )
                 await self.suggestions_repo.create_adaptation_candidate(ac, commit=False)
-                
+
             # 3. Create TaskCandidates
             # Phase 1 contract: persist exactly the generation-time deduped payload.
             # Do not apply a broader title-based suppression here, or we risk silently
@@ -720,10 +818,10 @@ class PlanExplanationService:
                     tags=tc.get("tags"),
                 )
                 await self.suggestions_repo.create_task_candidate(tk, commit=False)
-            
+
             # Commit transaction
             await conn.commit()
-            
+
         except Exception:
             # Rollback on any exception
             await conn.rollback()

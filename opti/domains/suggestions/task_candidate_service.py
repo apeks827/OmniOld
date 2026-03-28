@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timedelta, date
-from typing import List, Set, Optional
+from datetime import datetime, timedelta
+from typing import List, Optional, Set
 
 from opti.core.errors import NotFoundError
+from opti.domains.suggestions.day_aware_acceptance_service import DayAwareAcceptanceService
 from opti.domains.suggestions.enrichment import TaskEnrichmentService
 from opti.domains.suggestions.models import (
-    MaterializedTaskCandidateResult,
-    SuggestionStatus,
     DuplicateWarning,
+    MaterializationOption,
+    MaterializedTaskCandidateResult,
     SimilarTaskInfo,
+    SuggestionStatus,
 )
-from opti.domains.suggestions.repository import SuggestionsRepository
-from opti.domains.suggestions.placement import PlacementService
+from opti.domains.tasks.repository import TaskRepository as DomainTaskRepository
+
+_BATCH_TAG_PREFIX = "batch"
 from opti.domains.calendar.repository import CalendarRepository
+from opti.domains.suggestions.placement import PlacementService
+from opti.domains.suggestions.repository import SuggestionsRepository
 from opti.domains.tasks.models import TaskPriority as DomainTaskPriority
 from opti.domains.tasks.service import TaskService
 
@@ -48,7 +53,12 @@ class TaskCandidateService:
         self.placement_service = placement_service or PlacementService()
         self.calendar_repository = calendar_repository or CalendarRepository(suggestions_repository.connection)
 
-    async def accept_and_materialize(self, candidate_id: str) -> MaterializedTaskCandidateResult:
+    async def accept_and_materialize(
+        self,
+        candidate_id: str,
+        materialization_option: Optional[MaterializationOption] = None,
+        attach_to_task_id: Optional[str] = None,
+    ) -> MaterializedTaskCandidateResult:
         """
         Accept a task candidate and deterministically materialize it into a real task.
 
@@ -148,7 +158,7 @@ class TaskCandidateService:
                 materialized_task_id=task.id,
                 commit=False,
             )
-            
+
             await connection.commit()
             candidate = await self.suggestions_repository.get_task_candidate_by_id(candidate.id)
 
@@ -178,19 +188,126 @@ class TaskCandidateService:
                         e,
                     )
 
+            # Stage 13 Phase 3: Day-aware acceptance recommendation (post-create, fail-open)
+            recommended_option, attachment_opportunities, day_context_warning = await self._compute_day_aware_acceptance(
+                candidate_id=candidate.id,
+                candidate_text=candidate.text,
+                candidate_duration_minutes=estimated_duration_minutes,
+                candidate_tags=tags,
+            )
+
+            # Handle attach_to_task materialization if requested
+            if materialization_option == MaterializationOption.ATTACH_TO_TASK and attach_to_task_id:
+                await self._apply_attachment_materialization(
+                    task_id=task.id,
+                    attach_to_task_id=attach_to_task_id,
+                    tags=tags,
+                )
+
             return MaterializedTaskCandidateResult(
                 candidate=candidate,
                 task_id=task.id,
                 task_created=True,
                 duplicate_warning=duplicate_warning,
+                recommended_option=recommended_option,
+                materialization_option=materialization_option or MaterializationOption.CREATE_TODAY,
+                attachment_opportunities=attachment_opportunities,
+                day_context_warning=day_context_warning,
             )
         except Exception:
             await connection.rollback()
             raise
 
+    async def _compute_day_aware_acceptance(
+        self,
+        candidate_id: str,
+        candidate_text: str,
+        candidate_duration_minutes: Optional[int],
+        candidate_tags: Optional[List[str]],
+    ):
+        """Compute Stage 13 Phase 3 day-aware acceptance recommendation."""
+        try:
+            task_repo = DomainTaskRepository(self.suggestions_repository.connection)
+            all_tasks = await task_repo.list_tasks(limit=200)
+            pending_tasks = [
+                task for task in all_tasks
+                if task.status.value in ("pending", "in_progress")
+            ]
+
+            current_time = datetime.now()
+            target_date = current_time.date()
+            day_start = datetime.combine(target_date, datetime.min.time()).replace(hour=0, minute=0)
+            day_end = day_start + timedelta(days=1)
+            calendar_slots = await self.calendar_repository.list_slots(
+                start_date=day_start,
+                end_date=day_end,
+                limit=200,
+            )
+
+            service = DayAwareAcceptanceService()
+            return await service.compute_acceptance_recommendation(
+                candidate_id=candidate_id,
+                candidate_text=candidate_text,
+                candidate_duration_minutes=candidate_duration_minutes,
+                candidate_tags=candidate_tags,
+                target_date=target_date,
+                current_time=current_time,
+                pending_tasks=pending_tasks,
+                calendar_slots=calendar_slots,
+            )
+        except Exception as e:
+            logger.warning(
+                "Day-aware acceptance computation failed: candidate_id=%s error=%s",
+                candidate_id,
+                e,
+                exc_info=True,
+            )
+            return MaterializationOption.CREATE_TODAY, [], None
+
+    async def _apply_attachment_materialization(
+        self,
+        task_id: str,
+        attach_to_task_id: str,
+        tags: Optional[List[str]],
+    ) -> None:
+        """Stage 13 MVP attach materialization: independent task + shared batch tag only."""
+        try:
+            target_task = await self.task_service.get_task(attach_to_task_id)
+        except Exception as e:
+            logger.warning(
+                "attach_to_task target lookup failed: attach_to_task_id=%s error=%s",
+                attach_to_task_id,
+                e,
+            )
+            return
+
+        today_str = datetime.now().date().isoformat()
+        batch_type = "attachment"
+        batch_tag = f"{_BATCH_TAG_PREFIX}-{batch_type}-{today_str}"
+
+        source_tags = tags or []
+        target_tags = target_task.tags or []
+        merged_tags = []
+        for tag in [*source_tags, *target_tags, batch_tag]:
+            if tag and tag not in merged_tags:
+                merged_tags.append(tag)
+
+        try:
+            task_repo = DomainTaskRepository(self.suggestions_repository.connection)
+            await task_repo.update_task(task_id, tags=merged_tags)
+            await task_repo.update_task(attach_to_task_id, tags=merged_tags)
+        except Exception as e:
+            logger.warning(
+                "attach_to_task shared-tag materialization failed: task_id=%s attach_to_task_id=%s error=%s",
+                task_id,
+                attach_to_task_id,
+                e,
+                exc_info=True,
+            )
+
     async def _check_accept_time_duplicates(
-        self, 
-        task_id: str, 
+        self,
+        task_id: str,
         task_title: str
     ) -> Optional[DuplicateWarning]:
         """
@@ -210,7 +327,7 @@ class TaskCandidateService:
             # Fetch comparison corpus: pending/in_progress tasks from last 7 days, max 50
             cutoff_date = datetime.now() - timedelta(days=7)
             connection = self.suggestions_repository.connection
-            
+
             query = """
                 SELECT id, title, created_at
                 FROM tasks
@@ -220,24 +337,24 @@ class TaskCandidateService:
                 ORDER BY created_at DESC
                 LIMIT 50
             """
-            
+
             cursor = await connection.execute(query, (task_id, cutoff_date.isoformat()))
             rows = await cursor.fetchall()
-            
+
             if not rows:
                 return None
-            
+
             # Normalize new task title
             normalized_title = self._normalize_text(task_title)
             title_tokens = self._tokenize(normalized_title)
-            
+
             similar_tasks: List[SimilarTaskInfo] = []
-            
+
             for row in rows:
                 existing_id = row[0]
                 existing_title = row[1]
                 existing_created_at = datetime.fromisoformat(row[2])
-                
+
                 # Rule 1: Exact match (case-insensitive, normalized)
                 normalized_existing = self._normalize_text(existing_title)
                 if normalized_title == normalized_existing:
@@ -254,11 +371,11 @@ class TaskCandidateService:
                         task_title
                     )
                     continue
-                
+
                 # Rule 2: Token-overlap similarity > 80%
                 existing_tokens = self._tokenize(normalized_existing)
                 overlap = self._calculate_token_overlap(title_tokens, existing_tokens)
-                
+
                 if overlap > 0.8:
                     similar_tasks.append(SimilarTaskInfo(
                         id=existing_id,
@@ -273,15 +390,15 @@ class TaskCandidateService:
                         overlap,
                         task_title
                     )
-            
+
             if similar_tasks:
                 return DuplicateWarning(
                     detected=True,
                     similar_tasks=similar_tasks
                 )
-            
+
             return None
-            
+
         except Exception as e:
             logger.warning("Accept-time duplicate check failed: %s (fail-open)", e)
             return None
@@ -365,8 +482,8 @@ class TaskCandidateService:
         """Calculate Jaccard similarity between two token sets."""
         if not tokens1 or not tokens2:
             return 0.0
-        
+
         intersection = tokens1 & tokens2
         union = tokens1 | tokens2
-        
+
         return len(intersection) / len(union) if union else 0.0
