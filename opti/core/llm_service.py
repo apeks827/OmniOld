@@ -1,28 +1,38 @@
 """Core service for LLM-based data extraction and enrichment."""
 
-from typing import Dict, Any, Optional
 import json
 import logging
 import os
 import re
 from datetime import datetime
+from typing import Any, Dict, Optional
 
 import httpx
 
 from opti.core.config import get_settings
-from opti.core.lang.resolver import resolve_language_for_service
-from opti.core.lang.prompts_ru import SYSTEM_PROMPT as SYSTEM_PROMPT_RU, USER_PROMPT_TEMPLATE as USER_PROMPT_TEMPLATE_RU
-from opti.core.lang.prompts_en import SYSTEM_PROMPT as SYSTEM_PROMPT_EN, USER_PROMPT_TEMPLATE as USER_PROMPT_TEMPLATE_EN
-from opti.core.lang.heuristics_ru import (
-    ACTION_VERBS as ACTION_VERBS_RU,
-    TEMPORAL_PHRASES as TEMPORAL_PHRASES_RU,
-    VAGUE_PHRASES as VAGUE_PHRASES_RU,
-)
 from opti.core.lang.heuristics_en import (
     ACTION_VERBS as ACTION_VERBS_EN,
+)
+from opti.core.lang.heuristics_en import (
     TEMPORAL_PHRASES as TEMPORAL_PHRASES_EN,
+)
+from opti.core.lang.heuristics_en import (
     VAGUE_PHRASES as VAGUE_PHRASES_EN,
 )
+from opti.core.lang.heuristics_ru import (
+    ACTION_VERBS as ACTION_VERBS_RU,
+)
+from opti.core.lang.heuristics_ru import (
+    TEMPORAL_PHRASES as TEMPORAL_PHRASES_RU,
+)
+from opti.core.lang.heuristics_ru import (
+    VAGUE_PHRASES as VAGUE_PHRASES_RU,
+)
+from opti.core.lang.prompts_en import SYSTEM_PROMPT as SYSTEM_PROMPT_EN
+from opti.core.lang.prompts_en import USER_PROMPT_TEMPLATE as USER_PROMPT_TEMPLATE_EN
+from opti.core.lang.prompts_ru import SYSTEM_PROMPT as SYSTEM_PROMPT_RU
+from opti.core.lang.prompts_ru import USER_PROMPT_TEMPLATE as USER_PROMPT_TEMPLATE_RU
+from opti.core.lang.resolver import resolve_language_for_service
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +98,8 @@ class LLMService:
             }
 
             logger.info(
-                "LLM extraction complete [%s]: confidence=%.2f, can_auto=%s, source=%s, llm_status=%s",
+                "LLM extraction complete [%s]: confidence=%.2f, "
+                "can_auto=%s, source=%s, llm_status=%s",
                 lang,
                 confidence["score"],
                 confidence["can_auto_materialize"],
@@ -109,7 +120,10 @@ class LLMService:
         if result:
             return result
 
-        logger.warning("Adaptive suggestions LLM call unavailable, returning None for fallback path")
+        logger.warning(
+            "Adaptive suggestions LLM call unavailable, "
+            "returning None for fallback path"
+        )
         return None
 
     async def _extract_via_llm(self, text: str, lang: str) -> Optional[Dict[str, Any]]:
@@ -205,9 +219,53 @@ class LLMService:
             return None
 
         try:
-            return data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as e:
+            choices = data.get("choices", [])
+            if choices and len(choices) > 0:
+                content = choices[0]["message"]["content"]
+                if content:
+                    return content
+        except (KeyError, TypeError) as e:
             logger.warning("Unexpected LLM response shape: %s", e)
+            return None
+
+        # Fallback: some models don't support response_format, retry without it
+        logger.info("LLM returned empty content with response_format, retrying without it")
+        payload_no_format = {
+            "model": self._settings.llm_model,
+            "temperature": 0.1,
+            "messages": [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": usr_prompt},
+            ],
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=self._settings.llm_timeout) as client:
+                response = await client.post(url, headers=headers, json=payload_no_format)
+                response.raise_for_status()
+                data = response.json()
+        except Exception as e:
+            logger.warning("LLM HTTP fallback call failed: %s", e)
+            return None
+
+        try:
+            choices = data.get("choices", [])
+            if not choices or len(choices) == 0:
+                return None
+            content = choices[0]["message"]["content"]
+            if not content:
+                return None
+            # Strip markdown code fences if present
+            content = content.strip()
+            if content.startswith("```json"):
+                content = content[7:]
+            elif content.startswith("```"):
+                content = content[3:]
+            if content.endswith("```"):
+                content = content[:-3]
+            return content.strip()
+        except (KeyError, TypeError) as e:
+            logger.warning("Unexpected LLM fallback response shape: %s", e)
             return None
 
     def _detect_language(self, text: str, language: Optional[str]) -> str:
@@ -248,32 +306,37 @@ class LLMService:
             normalized["priority"] = "medium"
         if not normalized["title"]:
             normalized["title"] = "Untitled task"
-        
+
         # Apply duration fallback heuristics if LLM didn't provide one
         if not normalized["estimated_duration_minutes"]:
-            normalized["estimated_duration_minutes"] = self._estimate_duration_fallback(normalized["title"])
-        
+            normalized["estimated_duration_minutes"] = self._estimate_duration_fallback(
+                normalized["title"]
+            )
+
         # Apply priority heuristics for domestic/maintenance tasks
-        normalized["priority"] = self._adjust_priority_heuristic(normalized["title"], normalized["priority"])
-        
+        normalized["priority"] = self._adjust_priority_heuristic(
+            normalized["title"],
+            normalized["priority"],
+        )
+
         return normalized
 
     def _is_usable_llm_task_draft(self, draft: Dict[str, Any], original_text: str) -> bool:
         """Check if LLM draft is usable or should fall back to deterministic extraction."""
         title = draft.get("title", "").strip()
-        
+
         # Reject if title is generic placeholder
         if title in {"Untitled task", "Task", "Задача", ""}:
             return False
-        
+
         # Reject if title is too short and doesn't capture intent
         if len(title) < 3:
             return False
-        
+
         # Reject if title is just a copy of input without any structure
         if title.lower() == original_text.lower().strip():
             return False
-        
+
         return True
 
     def _extract_task_structure(self, text: str, lang: str) -> Dict[str, Any]:
@@ -293,7 +356,15 @@ class LLMService:
 
         if any(
             word in text_lower
-            for word in ["срочно", "асап", "немедленно", "сейчас же", "urgent", "asap", "immediately"]
+            for word in [
+                "срочно",
+                "асап",
+                "немедленно",
+                "сейчас же",
+                "urgent",
+                "asap",
+                "immediately",
+            ]
         ):
             draft["priority"] = "high"
             draft["tags"].append("urgent")
@@ -327,7 +398,7 @@ class LLMService:
 
         # Apply duration fallback heuristics
         draft["estimated_duration_minutes"] = self._estimate_duration_fallback(draft["title"])
-        
+
         # Apply priority heuristics for domestic/maintenance tasks
         draft["priority"] = self._adjust_priority_heuristic(draft["title"], draft["priority"])
 
@@ -337,38 +408,60 @@ class LLMService:
         """Estimate duration for common task types when LLM doesn't provide one."""
         if not title:
             return None
-        
+
         title_lower = title.lower()
-        
+
         # Tea, coffee, snack (15-20 min)
-        if any(word in title_lower for word in ["чай", "кофе", "tea", "coffee", "snack", "перекус"]):
+        if any(
+            word in title_lower
+            for word in ["чай", "кофе", "tea", "coffee", "snack", "перекус"]
+        ):
             return 15
-        
+
         # Full meal (30-45 min)
-        if any(word in title_lower for word in ["обед", "ужин", "завтрак", "поесть", "lunch", "dinner", "breakfast", "meal", "eat"]):
+        if any(
+            word in title_lower
+            for word in [
+                "обед",
+                "ужин",
+                "завтрак",
+                "поесть",
+                "lunch",
+                "dinner",
+                "breakfast",
+                "meal",
+                "eat",
+            ]
+        ):
             return 35
-        
+
         # Shower, grooming (15-20 min)
-        if any(word in title_lower for word in ["душ", "умыться", "shower", "wash", "grooming", "гигиена"]):
+        if any(
+            word in title_lower
+            for word in ["душ", "умыться", "shower", "wash", "grooming", "гигиена"]
+        ):
             return 20
-        
+
         # Quick cleaning (10-15 min)
-        if any(word in title_lower for word in ["убрать", "вынести мусор", "clean", "tidy", "trash"]):
+        if any(
+            word in title_lower
+            for word in ["убрать", "вынести мусор", "clean", "tidy", "trash"]
+        ):
             return 15
-        
+
         # Short call/check (10-15 min)
         if any(word in title_lower for word in ["позвонить", "проверить", "call", "check", "sync"]):
             return 15
-        
+
         return None
 
     def _adjust_priority_heuristic(self, title: str, current_priority: str) -> str:
         """Adjust priority for domestic/maintenance tasks to 'low' unless urgent."""
         if not title or current_priority in ["high", "urgent"]:
             return current_priority
-        
+
         title_lower = title.lower()
-        
+
         # Domestic/maintenance task keywords
         domestic_keywords = [
             # Russian
@@ -380,13 +473,18 @@ class LLMService:
             "shower", "wash", "rest", "relax", "watch", "read",
             "clean", "tidy", "laundry", "iron", "trash", "organize"
         ]
-        
+
         if any(keyword in title_lower for keyword in domestic_keywords):
             return "low"
-        
+
         return current_priority
 
-    def _calculate_confidence(self, text: str, task_draft: Dict[str, Any], lang: str) -> Dict[str, Any]:
+    def _calculate_confidence(
+        self,
+        text: str,
+        task_draft: Dict[str, Any],
+        lang: str,
+    ) -> Dict[str, Any]:
         """Calculate confidence score using language-specific heuristics."""
         dimensions: Dict[str, float] = {}
         text_lower = text.lower()
@@ -401,13 +499,22 @@ class LLMService:
         if not has_action_verb and lang == "ru":
             if any(verb.lower() in title_lower for verb in self._heuristics["en"]["action_verbs"]):
                 has_action_verb = True
-            if any(phrase.lower() in text_lower for phrase in self._heuristics["en"]["vague_phrases"]):
+            if any(
+                phrase.lower() in text_lower
+                for phrase in self._heuristics["en"]["vague_phrases"]
+            ):
                 has_vague = True
                 lang = "en"
         elif not has_action_verb and lang == "en":
-            if any(verb.lower() in title_lower for verb in self._heuristics["ru"]["action_verbs"]):
+            if any(
+                verb.lower() in title_lower
+                for verb in self._heuristics["ru"]["action_verbs"]
+            ):
                 has_action_verb = True
-            if any(phrase.lower() in text_lower for phrase in self._heuristics["ru"]["vague_phrases"]):
+            if any(
+                phrase.lower() in text_lower
+                for phrase in self._heuristics["ru"]["vague_phrases"]
+            ):
                 has_vague = True
                 lang = "ru"
 
