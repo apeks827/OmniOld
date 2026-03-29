@@ -1,12 +1,14 @@
 """Integration tests for health API endpoint."""
 
-from fastapi.testclient import TestClient
+import pytest
+from httpx import AsyncClient
 
 
-def test_health_endpoint(client: TestClient) -> None:
+@pytest.mark.asyncio
+async def test_health_endpoint(client: AsyncClient) -> None:
     """Health endpoint should return 200 and correct response."""
-    response = client.get("/health")
-    
+    response = await client.get("/health")
+
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"
@@ -14,10 +16,11 @@ def test_health_endpoint(client: TestClient) -> None:
     assert data["version"] == "0.1.0"
 
 
-def test_api_health_endpoint(client: TestClient) -> None:
+@pytest.mark.asyncio
+async def test_api_health_endpoint(client: AsyncClient) -> None:
     """API health endpoint should return 200 and correct response."""
-    response = client.get("/api/v1/health")
-    
+    response = await client.get("/api/v1/health")
+
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"

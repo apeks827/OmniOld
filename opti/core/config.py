@@ -1,7 +1,6 @@
 """Application configuration management."""
 
-from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -9,22 +8,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     """Application settings."""
-    
+
     # Application
     app_name: str = "Opti"
     app_version: str = "0.1.0"
     debug: bool = False
-    
+
     # Server
     host: str = "127.0.0.1"
     port: int = 8000
-    
+
     # Database
     database_url: str = Field(
         default="sqlite+aiosqlite:///./opti.db",
         description="Database connection URL"
     )
-    
+
     # LLM Configuration
     llm_enabled: bool = Field(
         default=True,
@@ -50,13 +49,21 @@ class Settings(BaseSettings):
         default=2,
         description="Maximum number of retries for LLM requests"
     )
-    
+
     # Security
     secret_key: str = Field(
         default="change-me-in-production",
         description="Secret key for cryptographic operations"
     )
-    
+    telegram_bot_token: Optional[str] = Field(
+        default=None,
+        description="Telegram bot token for WebApp authentication"
+    )
+    local_dev_bypass_enabled: bool = Field(
+        default=False,
+        description="Enable local development bypass for auth"
+    )
+
     # Notifications
     notification_recipient: str = Field(
         default="105517177",
@@ -70,7 +77,7 @@ class Settings(BaseSettings):
         default="chat_id",
         description="Target type: chat_id or username"
     )
-    
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

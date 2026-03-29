@@ -1,15 +1,47 @@
-import axios, { AxiosError } from 'axios'
+import axios, { AxiosError, AxiosHeaders } from 'axios'
 import type { ApiError } from '@/types/api'
 import { errorReporter } from '@/services/errorReporter'
+import { useUiStore } from '@/stores/ui'
 
 const apiClient = axios.create({
   baseURL: (import.meta as any).env.VITE_API_BASE_URL ?? '/',
   headers: {
-    'Content-Type': 'application/json'
-  }
+    'Content-Type': 'application/json',
+  },
+  withCredentials: true,
 })
 
-// Error tracking
+apiClient.interceptors.request.use(
+  (config) => {
+    const uiStore = useUiStore()
+    const initData = uiStore.telegramInitData
+
+    if (initData) {
+      const headers =
+        config.headers instanceof AxiosHeaders ? config.headers : AxiosHeaders.from(config.headers ?? {})
+      headers.set('X-Telegram-InitData', initData)
+      config.headers = headers
+    }
+
+    return config
+  },
+  (error) => Promise.reject(error),
+)
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 || error.response?.status === 403) {
+      const uiStore = useUiStore()
+      if (!uiStore.isTelegramWebApp && typeof window !== 'undefined' && window.location.pathname !== '/auth-required') {
+        uiStore.setRequiresTelegramAuth(true)
+        window.location.href = '/auth-required'
+      }
+    }
+    return Promise.reject(error)
+  },
+)
+
 interface ErrorLogEntry {
   timestamp: string
   error: ApiError
@@ -27,15 +59,14 @@ function logError(error: ApiError, url?: string, method?: string, correlationId?
     error,
     url,
     method,
-    correlationId
+    correlationId,
   }
-  
+
   errorLog.push(entry)
   if (errorLog.length > MAX_ERROR_LOG_SIZE) {
     errorLog.shift()
   }
-  
-  // Enhanced console logging with context
+
   console.error('[API Error]', {
     code: error.code,
     message: error.message,
@@ -43,20 +74,15 @@ function logError(error: ApiError, url?: string, method?: string, correlationId?
     url,
     method,
     correlationId,
-    timestamp: entry.timestamp
+    timestamp: entry.timestamp,
   })
-  
-  // Report to backend error reporting endpoint
-  errorReporter.reportApiError(
-    error.code,
-    error.message,
-    {
-      correlationId,
-      url,
-      method,
-      statusCode: typeof error.details?.status === 'number' ? error.details.status : undefined,
-    }
-  )
+
+  errorReporter.reportApiError(error.code, error.message, {
+    correlationId,
+    url,
+    method,
+    statusCode: typeof error.details?.status === 'number' ? error.details.status : undefined,
+  })
 }
 
 export function getErrorLog(): ErrorLogEntry[] {
@@ -70,7 +96,7 @@ export function clearErrorLog(): void {
 export function getErrorFrequency(timeWindowMs: number = 60000): number {
   const now = Date.now()
   const cutoff = now - timeWindowMs
-  return errorLog.filter(e => new Date(e.timestamp).getTime() > cutoff).length
+  return errorLog.filter((e) => new Date(e.timestamp).getTime() > cutoff).length
 }
 
 export function toApiError(error: unknown): ApiError {
@@ -97,25 +123,24 @@ export function toApiError(error: unknown): ApiError {
           status: axiosError.response?.status,
           url,
           method,
-          correlationId
-        }
+          correlationId,
+        },
       }
     }
   } else if (error instanceof Error) {
     apiError = {
       code: 'unknown_error',
       message: error.message,
-      details: {}
+      details: {},
     }
   } else {
     apiError = {
       code: 'unknown_error',
       message: 'Unknown error',
-      details: {}
+      details: {},
     }
   }
 
-  // Log the error
   logError(apiError, url, method, correlationId)
 
   return apiError

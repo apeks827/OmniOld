@@ -63,7 +63,7 @@ def _task(title: str, priority: TaskPriority, estimated_duration_minutes: int = 
 
 
 @pytest.mark.asyncio
-async def test_try_llm_generation_prefers_day_context_workload_and_omits_untruthful_priority_count():
+async def test_llm_generation_prefers_day_context_workload_and_omits_priority_count():
     llm = _CapturingLLM()
     service = PlanExplanationService(
         suggestions_repo=_DummyRepo(),

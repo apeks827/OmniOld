@@ -4,6 +4,8 @@ import App from './App.vue'
 import router from './router'
 import './style.css'
 import { useSettingsStore } from './stores/settings'
+import { useAuthStore } from './stores/auth'
+import { useUiStore } from './stores/ui'
 import { errorReporter } from './services/errorReporter'
 
 const app = createApp(App)
@@ -11,6 +13,12 @@ const pinia = createPinia()
 
 app.use(pinia)
 app.use(router)
+
+// Detect Telegram WebApp environment early
+const uiStore = useUiStore(pinia)
+uiStore.detectTelegramEnvironment()
+
+const authStore = useAuthStore(pinia)
 
 router.beforeEach((to, from, next) => {
   errorReporter.trackAction('route-navigation', {
@@ -97,9 +105,14 @@ const settingsStore = useSettingsStore(pinia)
 
 async function startApp() {
   try {
-    await settingsStore.fetchSettings()
+    // Initialize auth first so routing and API behavior are aligned
+    await authStore.initializeAuth()
+
+    if (authStore.isAuthenticated) {
+      await settingsStore.fetchSettings()
+    }
   } catch (err) {
-    console.error('[App Startup] Failed to load settings:', {
+    console.error('[App Startup] Failed to initialize app:', {
       error: err,
       errorMessage: err instanceof Error ? err.message : String(err),
       errorStack: err instanceof Error ? err.stack : undefined,
@@ -110,7 +123,7 @@ async function startApp() {
       level: 'CRITICAL',
       context: {
         location: 'app-startup',
-        component: 'SettingsStore',
+        component: 'AppInitialization',
       },
       correlationId: errorReporter.getLastCorrelationId(),
     })

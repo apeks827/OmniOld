@@ -55,6 +55,7 @@ def test_settings() -> Generator[Settings, None, None]:
     settings = Settings(
         database_url=f"sqlite+aiosqlite:///{db_path}",
         debug=True,
+        local_dev_bypass_enabled=True,  # Enable local bypass for tests
     )
     
     # Override global settings
@@ -121,8 +122,9 @@ async def async_client(test_settings: Settings, initialized_db: Database) -> Asy
     app = create_app()
     app.router.lifespan_context = test_lifespan
     
-    from httpx import ASGITransport
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as test_client:
+    # Use a client that connects from localhost to trigger local bypass
+    transport = ASGITransport(app=app, client=("127.0.0.1", 12345))
+    async with AsyncClient(transport=transport, base_url="http://testserver") as test_client:
         yield test_client
 
 

@@ -146,7 +146,8 @@ class DayAwareAcceptanceService:
         current_time: datetime,
     ) -> MaterializationOption:
         """
-        Compute recommended materialization option based on day context and attachment opportunities.
+        Compute recommended materialization option based on day context
+        and attachment opportunities.
 
         Rules (from Stage 13 docs):
         1. `create_today` is recommended when:
@@ -167,7 +168,8 @@ class DayAwareAcceptanceService:
         ]
         if high_confidence_attachments:
             logger.debug(
-                "Recommending attach_to_task: high-confidence attachment detected (confidence=%.2f)",
+                "Recommending attach_to_task: high-confidence attachment "
+                "detected (confidence=%.2f)",
                 high_confidence_attachments[0].confidence,
             )
             return MaterializationOption.ATTACH_TO_TASK
@@ -189,7 +191,8 @@ class DayAwareAcceptanceService:
 
         if day_context.remaining_free_minutes < 30:
             logger.debug(
-                "Recommending create_tomorrow: remaining time below meaningful floor (remaining=%d minutes)",
+                "Recommending create_tomorrow: remaining time below meaningful "
+                "floor (remaining=%d minutes)",
                 day_context.remaining_free_minutes,
             )
             return MaterializationOption.CREATE_TOMORROW
@@ -227,13 +230,19 @@ class DayAwareAcceptanceService:
             if not day_context.candidate_fits_today:
                 return DayContextWarning(
                     detected=True,
-                    reason=f"Task does not fit in remaining time today ({day_context.remaining_free_minutes} minutes remaining)",
+                    reason=(
+                        f"Task does not fit in remaining time today "
+                        f"({day_context.remaining_free_minutes} minutes remaining)"
+                    ),
                     suggestion="Consider creating this task for tomorrow",
                 )
             if day_context.remaining_free_minutes < 30:
                 return DayContextWarning(
                     detected=True,
-                    reason=f"Remaining time is below meaningful threshold ({day_context.remaining_free_minutes} minutes)",
+                    reason=(
+                        f"Remaining time is below meaningful threshold "
+                        f"({day_context.remaining_free_minutes} minutes)"
+                    ),
                     suggestion="Consider creating this task for tomorrow",
                 )
 

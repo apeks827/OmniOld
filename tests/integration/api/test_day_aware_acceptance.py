@@ -466,8 +466,9 @@ async def test_existing_accept_flow_remains_backward_compatible(
     }
     assert set(data["candidate"].keys()) == expected_candidate_keys
 
-    # No hidden automatic tomorrow semantics applied to persisted task in Phase 3 backend
-    # If/when tomorrow materialization gets richer later, that should be explicit and tested separately.
+    # No hidden automatic tomorrow semantics applied to persisted task in
+    # Phase 3 backend. If/when tomorrow materialization gets richer later,
+    # that should be explicit and tested separately.
     assert task.status == TaskStatus.PENDING
     assert task.completed_at is None
 

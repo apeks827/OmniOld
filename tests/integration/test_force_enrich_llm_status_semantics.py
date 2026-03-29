@@ -63,8 +63,9 @@ async def test_force_enrich_fails_when_llm_returns_no_response(async_client: Asy
     assert force_response.status_code == 400
     data = force_response.json()
     assert data["code"] == "validation_error"
-    assert data["details"]["reason"] == "llm_unavailable_or_invalid"
+    assert data["details"]["reason"] == "llm_failed"
     assert data["details"]["llm_status"] == "no_response"
+    assert "did not return a response" in data["message"]
 
     get_response = await async_client.get(f"/api/v1/inbox/{item_id}")
     item = get_response.json()

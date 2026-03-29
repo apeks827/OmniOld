@@ -142,10 +142,30 @@ class InboxService:
                             status=original_status.value,
                             task_draft_json=original_draft
                         )
+                        
+                        # Provide clear, actionable error messages based on LLM state
+                        if llm_status in {"disabled", "pytest_disabled"}:
+                            error_msg = (
+                                f"Cannot force re-enrich item {item_id}: LLM is currently disabled. "
+                                "Enable LLM in settings (llm_enabled=True and configure llm_base_url) to use force re-enrich."
+                            )
+                            error_reason = "llm_disabled"
+                        elif llm_status in {"no_response"}:
+                            error_msg = (
+                                f"Force re-enrich failed for item {item_id}: LLM did not return a response."
+                            )
+                            error_reason = "llm_failed"
+                        else:
+                            error_msg = (
+                                f"Force re-enrich failed for item {item_id}: LLM returned unusable output (status '{llm_status}')."
+                            )
+                            error_reason = "llm_output_invalid"
+                        
                         raise ValidationError(
-                            f"Force re-enrich requires a real LLM response, but got status '{llm_status}' for item {item_id}",
-                            {"item_id": item_id, "reason": "llm_unavailable_or_invalid", "llm_status": llm_status}
+                            error_msg,
+                            {"item_id": item_id, "reason": error_reason, "llm_status": llm_status}
                         )
+
                     
                     # Store validated, enriched JSON
                     await self.repository.update_item(
@@ -217,8 +237,18 @@ class InboxService:
                         status=original_status.value,
                         task_draft_json=original_draft
                     )
+                    
+                    # Check if LLM is disabled to provide clear error message
+                    if not self.llm_service.settings.llm_enabled:
+                        error_msg = (
+                            f"Cannot force re-enrich item {item_id}: LLM is currently disabled. "
+                            "Enable LLM in settings (llm_enabled=True and configure llm_base_url) to use force re-enrich."
+                        )
+                    else:
+                        error_msg = f"Force re-enrich requires LLM output, but LLM returned None for item {item_id}"
+                    
                     raise ValidationError(
-                        f"Force re-enrich requires LLM output, but LLM returned None for item {item_id}",
+                        error_msg,
                         {"item_id": item_id, "reason": "llm_returned_none"}
                     )
                 

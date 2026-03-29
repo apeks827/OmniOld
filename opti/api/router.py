@@ -5,27 +5,29 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
+from opti.api.deps import require_auth_or_local_bypass
 from opti.api.health import router as health_router
+from opti.api.v1.auth import router as auth_router
 from opti.api.v1.calendar import router as calendar_router
+from opti.api.v1.calendar_sync import router as calendar_sync_router
+from opti.api.v1.errors import router as errors_router
 from opti.api.v1.explanation import router as explanation_router
 from opti.api.v1.inbox import router as inbox_router
+from opti.api.v1.inbox_sync import router as inbox_sync_router
 from opti.api.v1.notifications import router as notifications_router
+from opti.api.v1.operator import router as operator_router
 from opti.api.v1.orchestration import router as orchestration_router
 from opti.api.v1.settings import router as settings_router
 from opti.api.v1.suggestions import router as suggestions_router
-from opti.api.v1.tasks import router as tasks_router
-from opti.api.v1.errors import router as errors_router
 from opti.api.v1.sync import router as sync_router
-from opti.api.v1.calendar_sync import router as calendar_sync_router
-from opti.api.v1.operator import router as operator_router
-from opti.api.v1.inbox_sync import router as inbox_sync_router
+from opti.api.v1.tasks import router as tasks_router
+from opti.core.db import get_db
 from opti.core.errors import AppError, error_to_dict
 from opti.core.logging import get_correlation_id, get_logger, log_exception
-from opti.core.db import get_db
-from opti.domains.error_events.models import ErrorLevel, ErrorSource
+from opti.domains.error_events.models import ErrorLevel
 from opti.domains.error_events.repository import ErrorEventRepository
 from opti.domains.error_events.service import ErrorEventService
 
@@ -33,19 +35,24 @@ logger = get_logger(__name__)
 
 api_router = APIRouter()
 api_router.include_router(health_router)
-api_router.include_router(tasks_router)
-api_router.include_router(calendar_router)
-api_router.include_router(settings_router)
-api_router.include_router(suggestions_router)
-api_router.include_router(inbox_router)
-api_router.include_router(explanation_router)
-api_router.include_router(orchestration_router)
-api_router.include_router(notifications_router)
-api_router.include_router(errors_router)
-api_router.include_router(sync_router)
-api_router.include_router(calendar_sync_router)
-api_router.include_router(operator_router)
-api_router.include_router(inbox_sync_router)
+api_router.include_router(auth_router)
+
+protected_v1_router = APIRouter(prefix="", dependencies=[Depends(require_auth_or_local_bypass)])
+protected_v1_router.include_router(tasks_router)
+protected_v1_router.include_router(calendar_router)
+protected_v1_router.include_router(settings_router)
+protected_v1_router.include_router(suggestions_router)
+protected_v1_router.include_router(inbox_router)
+protected_v1_router.include_router(explanation_router)
+protected_v1_router.include_router(orchestration_router)
+protected_v1_router.include_router(notifications_router)
+protected_v1_router.include_router(errors_router)
+protected_v1_router.include_router(sync_router)
+protected_v1_router.include_router(calendar_sync_router)
+protected_v1_router.include_router(operator_router)
+protected_v1_router.include_router(inbox_sync_router)
+
+api_router.include_router(protected_v1_router)
 
 
 def get_request_log_context(request: Request) -> dict[str, Any]:

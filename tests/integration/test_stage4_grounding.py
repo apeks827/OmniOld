@@ -124,7 +124,10 @@ async def test_task_candidate_duration_persistence(initialized_db):
     connection = initialized_db.get_connection()
     suggestions_repo = SuggestionsRepository(connection)
     task_repo = TaskRepository(connection)
-    candidate_service = TaskCandidateService(suggestions_repo, TaskService(task_repo))
+    from opti.core.llm_service import LLMService
+    from opti.domains.suggestions.enrichment import TaskEnrichmentService
+    enrichment_service = TaskEnrichmentService(LLMService())
+    candidate_service = TaskCandidateService(suggestions_repo, TaskService(task_repo), enrichment_service)
 
     review = await suggestions_repo.create_daily_review(
         DailyReview(
@@ -163,7 +166,10 @@ async def test_multiple_task_candidate_durations_roundtrip(initialized_db):
     connection = initialized_db.get_connection()
     suggestions_repo = SuggestionsRepository(connection)
     task_repo = TaskRepository(connection)
-    candidate_service = TaskCandidateService(suggestions_repo, TaskService(task_repo))
+    from opti.core.llm_service import LLMService
+    from opti.domains.suggestions.enrichment import TaskEnrichmentService
+    enrichment_service = TaskEnrichmentService(LLMService())
+    candidate_service = TaskCandidateService(suggestions_repo, TaskService(task_repo), enrichment_service)
 
     review = await suggestions_repo.create_daily_review(
         DailyReview(
